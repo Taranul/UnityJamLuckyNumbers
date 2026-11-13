@@ -55,6 +55,19 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
                 icoController = icosahedron.AddComponent<IcosahedronController>();
             }
 
+            if (icosahedron.GetComponent<DieFaceTracker>() == null)
+            {
+                icosahedron.AddComponent<DieFaceTracker>();
+            }
+            if (icosahedron.GetComponent<DieGroundDetector>() == null)
+            {
+                icosahedron.AddComponent<DieGroundDetector>();
+            }
+            if (icosahedron.GetComponent<DieRollMotor>() == null)
+            {
+                icosahedron.AddComponent<DieRollMotor>();
+            }
+
             IcosahedronGenerator icoGen = icosahedron.GetComponent<IcosahedronGenerator>();
             if (icoGen == null)
             {
@@ -119,6 +132,15 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             if (playerCtrl == null)
             {
                 playerCtrl = player.AddComponent<PlayerController>();
+            }
+
+            if (player.GetComponent<DieInputReader>() == null)
+            {
+                player.AddComponent<DieInputReader>();
+            }
+            if (player.GetComponent<InteriorPlayerMotor>() == null)
+            {
+                player.AddComponent<InteriorPlayerMotor>();
             }
 
             Camera mainCam = Camera.main;
