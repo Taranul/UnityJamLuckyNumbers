@@ -3014,7 +3014,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!54 &633358395
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -3686,11 +3686,14 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 773711805}
+  - component: {fileID: 773711803}
+  - component: {fileID: 773711802}
   - component: {fileID: 773711801}
   - component: {fileID: 773711800}
   - component: {fileID: 773711804}
-  - component: {fileID: 773711803}
-  - component: {fileID: 773711802}
+  - component: {fileID: 773711807}
+  - component: {fileID: 773711806}
+  - component: {fileID: 773711808}
   m_Layer: 0
   m_Name: Icosahedron
   m_TagString: Untagged
@@ -3711,31 +3714,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.IcosahedronController
   _targetRigidbody: {fileID: 773711801}
-  _rollAcceleration: 20
-  _reverseBrakeDeceleration: 30
-  _steeringTurnRate: 200
-  _coastFriction: 3.5
-  _maxRollSpeed: 3.5
-  _angularDamping: 1.5
-  _maxAngularVelocity: 25
-  _enableWorldTravel: 1
-  _tableFloorY: -8.6
-  _outerFaceRadius: 6.424
-  _travelSpeedMultiplier: 1
-  _enableTableRestingStability: 1
-  _settleStiffness: 14
-  _settleDamping: 7.5
-  _flatAngleThreshold: 6
+  _rollMotor: {fileID: 773711808}
+  _faceTracker: {fileID: 773711807}
+  _groundDetector: {fileID: 773711806}
   _enableKeyToss: 1
   _tossKey: 1
-  _tossUpwardSpeed: 18
-  _tossForwardSpeed: 8
-  _tossDirection: {x: 0, y: 0, z: 1}
-  _useCurrentTravelDirection: 1
-  _tossHorizontalDeviationAngle: 30
-  _tossSpeedRandomVariation: 0.15
-  _minTossTorqueSpeed: 8
-  _maxTossTorqueSpeed: 18
   _playerRigidbody: {fileID: 1436080024}
 --- !u!54 &773711801
 Rigidbody:
@@ -3867,6 +3850,70 @@ Transform:
   - {fileID: 962984696}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &773711806
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 773711799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 184432d7fb210344186a26d0c98d2e4c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.DieGroundDetector
+  _tableFloorY: -8.6
+  _outerFaceRadius: 6.424
+  _groundTolerance: 0.18
+  _groundLayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+--- !u!114 &773711807
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 773711799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5b71bc3a711be74a8174b15b9bf7815, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.DieFaceTracker
+  _flatAngleThreshold: 6
+--- !u!114 &773711808
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 773711799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3eb005d2513a2564c86577d1553674e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.DieRollMotor
+  _groundRollAcceleration: 22
+  _reverseBrakeDeceleration: 30
+  _steeringTurnRate: 200
+  _coastFriction: 3.5
+  _maxGroundRollSpeed: 4
+  _travelSpeedMultiplier: 1
+  _playerTorquePower: 4.5
+  _maxPlayerRollSpeed: 4.5
+  _maxTorqueRotationSpeed: 8
+  _airAngularDamping: 0.65
+  _enableTableRestingStability: 1
+  _settleStiffness: 14
+  _settleDamping: 7.5
+  _tossUpwardSpeed: 18
+  _tossForwardSpeed: 8
+  _tossDirection: {x: 0, y: 0, z: 1}
+  _useCurrentTravelDirection: 1
+  _tossHorizontalDeviationAngle: 30
+  _tossSpeedRandomVariation: 0.15
+  _minTossTorqueSpeed: 3.5
+  _maxTossTorqueSpeed: 5.5
 --- !u!43 &783920282
 Mesh:
   m_ObjectHideFlags: 0
@@ -5554,6 +5601,8 @@ GameObject:
   - component: {fileID: 1436080026}
   - component: {fileID: 1436080024}
   - component: {fileID: 1436080023}
+  - component: {fileID: 1436080030}
+  - component: {fileID: 1436080029}
   m_Layer: 8
   m_Name: Player
   m_TagString: Untagged
@@ -5573,23 +5622,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b7f99c1a086547be9841e7f9ed21dae0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.PlayerController
-  _moveSpeed: 6
-  _acceleration: 30
   _cameraTransform: {fileID: 330585546}
-  _gravityMultiplier: 2.5
-  _groundStickStrength: 20
-  _airControl: 1
-  _minWalkableNormalY: 0.55
-  _maxClimbHeight: -1.8
   _minRollSlopeAngle: 10
   _maxRollSlopeAngle: 35
   _heightTorqueMultiplier: 0.5
   _rollResponsiveness: 1.4
   _wallPushBoost: 1.2
-  _minImpactSpeedForKick: 1.5
-  _wallImpactKickStrength: 1.6
   _icosahedronRigidbody: {fileID: 773711801}
-  _moveActionReference: {fileID: 0}
+  _motor: {fileID: 1436080030}
+  _inputReader: {fileID: 1436080029}
 --- !u!54 &1436080024
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -5712,6 +5753,41 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1436080029
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1436080022}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13a1da491a7009d4785a56db5f794e96, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.DieInputReader
+  _moveActionReference: {fileID: 0}
+--- !u!114 &1436080030
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1436080022}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae355354588837047a448aecc413481b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LuckyNumbers.PhysicsPrototype.InteriorPlayerMotor
+  _moveSpeed: 10
+  _acceleration: 25
+  _airControl: 1
+  _gravityMultiplier: 1.5
+  _groundStickStrength: 25
+  _minWalkableNormalY: 0.35
+  _maxClimbHeight: 4.5
+  _maxInteriorRadius: 8.2
+  _minImpactSpeedForKick: 4
+  _wallImpactKickStrength: 1
 --- !u!1 &1576721193
 GameObject:
   m_ObjectHideFlags: 0

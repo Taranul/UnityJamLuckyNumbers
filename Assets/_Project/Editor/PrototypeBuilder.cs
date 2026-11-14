@@ -19,6 +19,13 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
 
             ConfigureCollisionLayers();
 
+            // Remove legacy external test objects obstructing mid-air trajectory
+            GameObject externalSphere = GameObject.Find("ExternalTestSphere");
+            if (externalSphere != null)
+            {
+                Object.DestroyImmediate(externalSphere);
+            }
+
             Material interiorMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/IcosahedronInterior.mat");
             Material exteriorMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/IcosahedronExterior.mat");
             Material edgeMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/IcosahedronEdge.mat");
@@ -37,11 +44,11 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             if (icoRb == null)
             {
                 icoRb = icosahedron.AddComponent<Rigidbody>();
-                icoRb.mass = 200f;
+                icoRb.mass = 50000f;
                 icoRb.useGravity = true;
                 icoRb.constraints = RigidbodyConstraints.None;
-                icoRb.angularDamping = 1.8f;
-                icoRb.maxAngularVelocity = 6.0f;
+                icoRb.angularDamping = 0.05f;
+                icoRb.maxAngularVelocity = 8.0f;
                 icoRb.interpolation = RigidbodyInterpolation.Interpolate;
                 icoRb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 icoRb.solverIterations = 16;
@@ -63,10 +70,30 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             {
                 icosahedron.AddComponent<DieGroundDetector>();
             }
-            if (icosahedron.GetComponent<DieRollMotor>() == null)
+
+            DieRollMotor rollMotor = icosahedron.GetComponent<DieRollMotor>();
+            if (rollMotor == null)
             {
-                icosahedron.AddComponent<DieRollMotor>();
+                rollMotor = icosahedron.AddComponent<DieRollMotor>();
             }
+
+            SerializedObject rollMotorSo = new SerializedObject(rollMotor);
+            SerializedProperty maxTorqueProp = rollMotorSo.FindProperty("_maxTorqueRotationSpeed");
+            if (maxTorqueProp != null && maxTorqueProp.floatValue <= 0.001f)
+            {
+                maxTorqueProp.floatValue = 8.0f;
+            }
+            SerializedProperty minTossProp = rollMotorSo.FindProperty("_minTossTorqueSpeed");
+            if (minTossProp != null && minTossProp.floatValue <= 0.001f)
+            {
+                minTossProp.floatValue = 3.5f;
+            }
+            SerializedProperty maxTossProp = rollMotorSo.FindProperty("_maxTossTorqueSpeed");
+            if (maxTossProp != null && maxTossProp.floatValue <= 0.001f)
+            {
+                maxTossProp.floatValue = 5.5f;
+            }
+            rollMotorSo.ApplyModifiedProperties();
 
             IcosahedronGenerator icoGen = icosahedron.GetComponent<IcosahedronGenerator>();
             if (icoGen == null)
@@ -78,8 +105,8 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
                 genSo.FindProperty("edgeMaterial").objectReferenceValue = edgeMat;
                 genSo.FindProperty("interiorPhysicMaterial").objectReferenceValue = interiorPhysMat;
                 genSo.ApplyModifiedProperties();
-                icoGen.BuildIcosahedron();
             }
+            icoGen.BuildIcosahedron();
 
             float floorY = -icoGen.FaceCenterDistance;
             Vector3 spawnPos = new Vector3(0f, floorY + 1.05f, 0f);
@@ -197,12 +224,12 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             Physics.IgnoreLayerCollision(exteriorLayer, interiorLayer, true);
             Physics.IgnoreLayerCollision(exteriorLayer, defaultLayer, false);
 
-            Physics.IgnoreLayerCollision(interiorLayer, playerLayer, false);
+            Physics.IgnoreLayerCollision(interiorLayer, playerLayer, true);
             Physics.IgnoreLayerCollision(interiorLayer, defaultLayer, true);
             Physics.IgnoreLayerCollision(interiorLayer, exteriorLayer, true);
 
             Physics.IgnoreLayerCollision(playerLayer, exteriorLayer, true);
-            Physics.IgnoreLayerCollision(playerLayer, interiorLayer, false);
+            Physics.IgnoreLayerCollision(playerLayer, interiorLayer, true);
             Physics.IgnoreLayerCollision(playerLayer, defaultLayer, false);
         }
     }

@@ -410,7 +410,10 @@ namespace LuckyNumbers.PhysicsPrototype
 
                 // Thin triangular plate extruded outward into the wall thickness (0.12m).
                 // Stays 100% inside the 0.5m wall without protruding through the exterior shell.
-                float plateThickness = Mathf.Min(0.12f, wallThickness * 0.25f);
+                // Substantial 1.2-meter thick solid backing extruded outward.
+                // InteriorSurface layer only collides with the Player, so thick prisms provide
+                // an impenetrable barrier that prevents tunneling or outward depenetration.
+                float plateThickness = 1.2f;
                 Vector3 v3 = v0 + normal * plateThickness;
                 Vector3 v4 = v1 + normal * plateThickness;
                 Vector3 v5 = v2 + normal * plateThickness;

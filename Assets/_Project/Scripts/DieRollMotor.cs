@@ -6,31 +6,32 @@ namespace LuckyNumbers.PhysicsPrototype
 {
     /// <summary>
     /// Executes physical locomotion for the icosahedron die on both ground (rolling & settling)
-    /// and mid-air (aerial pitch, roll, and steering agility).
+    /// and mid-air using true Newtonian torque accumulation (two competing powers).
+    /// Clamps maximum torque rotation speed strictly between 0 and an inspector-configured value.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class DieRollMotor : MonoBehaviour
     {
+        [Header("Torque Clamping Limits")]
+        [Tooltip("Maximum allowed torque rotation speed (rad/s), clamped between 0 and this inspector value.")]
+        [FormerlySerializedAs("_maxAbsoluteAngularVelocity")]
+        [Min(0f)]
+        [SerializeField] private float _maxTorqueRotationSpeed = 8.0f;
+
         [Header("Ground Roll Dynamics")]
-        [SerializeField] private float _rollAcceleration = 20.0f;
-        [SerializeField] private float _reverseBrakeDeceleration = 30.0f;
-        [SerializeField] private float _steeringTurnRate = 200.0f;
+        [SerializeField] private float _groundRollAcceleration = 22.0f;
+        [SerializeField] private float _reverseBrakeDeceleration = 32.0f;
+        [SerializeField] private float _steeringTurnRate = 220.0f;
         [SerializeField] private float _coastFriction = 3.5f;
-        [SerializeField] private float _maxRollSpeed = 3.5f;
+        [SerializeField] private float _maxGroundRollSpeed = 4.0f;
         [SerializeField] private float _travelSpeedMultiplier = 1.0f;
 
-        [Header("Airborne Rotation Agility")]
-        [Tooltip("Angular acceleration applied to steer the die's rotation mid-air.")]
-        [SerializeField] private float _airAngularAcceleration = 18.0f;
+        [Header("Two Powers Dynamics (Toss vs Player Torque)")]
+        [Tooltip("Continuous angular acceleration (rad/s²) exerted by player climbing/pushing.")]
+        [SerializeField] private float _playerTorquePower = 4.5f;
 
-        [Tooltip("Max angular speed reachable by player steering mid-air.")]
-        [SerializeField] private float _maxAirRollSpeed = 5.0f;
-
-        [Tooltip("Steering turn rate in degrees per second for airborne rotation.")]
-        [SerializeField] private float _airSteeringTurnRate = 180.0f;
-
-        [Tooltip("Air angular drag when player is not actively steering mid-air.")]
-        [SerializeField] private float _airAngularDamping = 0.8f;
+        [Tooltip("Natural air angular drag when tumbling mid-air (rad/s per second).")]
+        [SerializeField] private float _airAngularDamping = 0.65f;
 
         [Header("Tabletop Settling")]
         [SerializeField] private bool _enableTableRestingStability = true;
@@ -46,31 +47,72 @@ namespace LuckyNumbers.PhysicsPrototype
         [SerializeField] private float _tossHorizontalDeviationAngle = 30.0f;
         [Range(0f, 0.5f)]
         [SerializeField] private float _tossSpeedRandomVariation = 0.15f;
-        [SerializeField] private float _minTossTorqueSpeed = 8.0f;
-        [SerializeField] private float _maxTossTorqueSpeed = 18.0f;
+
+        [Tooltip("Minimum random toss angular velocity impulse (rad/s).")]
+        [SerializeField] private float _minTossTorqueSpeed = 3.5f;
+
+        [Tooltip("Maximum random toss angular velocity impulse (rad/s).")]
+        [SerializeField] private float _maxTossTorqueSpeed = 5.5f;
 
         public Rigidbody TargetRigidbody => _rigidbody;
         public Vector3 CurrentTravelVelocity { get; private set; } = Vector3.zero;
         public Vector3 CurrentRollAngularVelocity => _currentRollAngularVel;
         public float CurrentRollSpeed => _currentRollAngularVel.magnitude;
-        public bool IsActivelyRolling => _isPlayerRolling && _playerRollSpeed > 0.01f;
+        public bool IsActivelyRolling => _isPlayerApplyingTorque;
         public float CurrentRollEffort { get; private set; } = 0f;
+        public float PlayerTorquePower => _playerTorquePower;
+        public float MaxTorqueRotationSpeed => Mathf.Max(0f, _maxTorqueRotationSpeed);
 
         private Rigidbody _rigidbody;
         private DieGroundDetector _groundDetector;
         private DieFaceTracker _faceTracker;
 
         private Vector3 _currentRollAngularVel = Vector3.zero;
-        private bool _isPlayerRolling;
-        private Vector3 _playerRollAxis = Vector3.zero;
-        private float _playerRollSpeed;
+        private bool _isPlayerApplyingTorque;
+        private Vector3 _playerTorqueAxis = Vector3.zero;
+        private float _playerTorqueAccel;
 
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody>();
             _groundDetector = GetComponent<DieGroundDetector>();
             _faceTracker = GetComponent<DieFaceTracker>();
+
+            // Fallback safety if serialized value was zeroed, uninitialized, or holding legacy extreme values
+            if (_maxTorqueRotationSpeed <= 0.001f || _maxTorqueRotationSpeed > 20.0f)
+            {
+                _maxTorqueRotationSpeed = 8.0f;
+            }
+            if (_minTossTorqueSpeed <= 0.001f || _minTossTorqueSpeed > 10.0f)
+            {
+                _minTossTorqueSpeed = 3.5f;
+            }
+            if (_maxTossTorqueSpeed <= 0.001f || _maxTossTorqueSpeed > 10.0f)
+            {
+                _maxTossTorqueSpeed = 5.5f;
+            }
+            if (_playerTorquePower <= 0.001f)
+            {
+                _playerTorquePower = 4.5f;
+            }
+
             ConfigureRigidbody();
+        }
+
+        private void OnValidate()
+        {
+            _maxTorqueRotationSpeed = Mathf.Max(0f, _maxTorqueRotationSpeed);
+            if (_maxTorqueRotationSpeed > 0f)
+            {
+                _maxGroundRollSpeed = Mathf.Clamp(_maxGroundRollSpeed, 0f, _maxTorqueRotationSpeed);
+                _minTossTorqueSpeed = Mathf.Clamp(_minTossTorqueSpeed, 0f, _maxTorqueRotationSpeed);
+                _maxTossTorqueSpeed = Mathf.Clamp(_maxTossTorqueSpeed, _minTossTorqueSpeed, _maxTorqueRotationSpeed);
+            }
+
+            if (_rigidbody != null)
+            {
+                _rigidbody.maxAngularVelocity = Mathf.Max(0.1f, _maxTorqueRotationSpeed);
+            }
         }
 
         private void ConfigureRigidbody()
@@ -83,6 +125,8 @@ namespace LuckyNumbers.PhysicsPrototype
             }
 
             _rigidbody.centerOfMass = Vector3.zero;
+            _rigidbody.maxAngularVelocity = Mathf.Max(0.1f, _maxTorqueRotationSpeed);
+            _rigidbody.angularDamping = 0.05f;
             _rigidbody.interpolation = RigidbodyInterpolation.Interpolate;
             _rigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             _rigidbody.solverIterations = 16;
@@ -91,20 +135,20 @@ namespace LuckyNumbers.PhysicsPrototype
         }
 
         /// <summary>
-        /// Commands the die to roll or steer along a given world roll axis.
-        /// Works seamlessly both when grounded and when airborne!
+        /// Applies continuous player physical torque to the die.
+        /// Rotation speed is clamped between 0 and _maxTorqueRotationSpeed.
         /// </summary>
-        public void DriveRoll(Vector3 worldRollAxis, float targetAngularSpeed, float effort, Vector3 movementDir)
+        public void ApplyPlayerTorque(Vector3 worldRollAxis, float angularAcceleration, float effort, Vector3 movementDir)
         {
-            if (worldRollAxis.sqrMagnitude < 0.001f || targetAngularSpeed <= 0f)
+            if (worldRollAxis.sqrMagnitude < 0.001f || angularAcceleration <= 0f || _maxTorqueRotationSpeed <= 0f)
             {
                 StopRoll();
                 return;
             }
 
-            _isPlayerRolling = true;
-            _playerRollAxis = worldRollAxis.normalized;
-            _playerRollSpeed = targetAngularSpeed;
+            _isPlayerApplyingTorque = true;
+            _playerTorqueAxis = worldRollAxis.normalized;
+            _playerTorqueAccel = angularAcceleration;
             CurrentRollEffort = Mathf.Clamp01(effort);
 
             if (_faceTracker != null)
@@ -114,32 +158,36 @@ namespace LuckyNumbers.PhysicsPrototype
         }
 
         /// <summary>
-        /// Stops active player roll or aerial steering drive.
+        /// Stops active player torque.
         /// </summary>
         public void StopRoll()
         {
-            _isPlayerRolling = false;
-            _playerRollAxis = Vector3.zero;
-            _playerRollSpeed = 0f;
+            _isPlayerApplyingTorque = false;
+            _playerTorqueAxis = Vector3.zero;
+            _playerTorqueAccel = 0f;
             CurrentRollEffort = 0f;
         }
 
         /// <summary>
-        /// Applies an angular impulse kick, e.g. from an interior wall bounce.
+        /// Applies an angular impulse kick from an interior wall bounce, clamped by max torque rotation speed.
         /// </summary>
         public void ApplyWallImpactKick(Vector3 rollAxis, float angularImpulse)
         {
-            if (!_isPlayerRolling) return;
-
-            if (rollAxis.sqrMagnitude > 0.001f && angularImpulse > 0.01f)
+            float maxSpeed = Mathf.Max(0f, _maxTorqueRotationSpeed);
+            float clampedImpulse = Mathf.Clamp(angularImpulse, 0f, 1.5f);
+            if (rollAxis.sqrMagnitude > 0.001f && angularImpulse > 0.01f && maxSpeed > 0f)
             {
-                _currentRollAngularVel += rollAxis.normalized * angularImpulse;
-                _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, _maxRollSpeed * 1.5f);
+                _currentRollAngularVel += rollAxis.normalized * clampedImpulse;
+                _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, maxSpeed);
+                if (_rigidbody != null)
+                {
+                    _rigidbody.angularVelocity = _currentRollAngularVel;
+                }
             }
         }
 
         /// <summary>
-        /// Launches the die into a parabolic ballistic arc with optional torque and player velocity synchronization.
+        /// Launches the die into a parabolic ballistic arc with initial toss torque (Power 1), clamped between 0 and _maxTorqueRotationSpeed.
         /// </summary>
         public void Toss(Rigidbody interiorPlayerRb = null, Vector3? customDir = null, float? customUp = null, float? customForward = null)
         {
@@ -160,7 +208,7 @@ namespace LuckyNumbers.PhysicsPrototype
                 _groundDetector.SetGrounded(false);
             }
 
-            _isPlayerRolling = false;
+            _isPlayerApplyingTorque = false;
 
             Vector3 baseDir;
             if (customDir.HasValue && customDir.Value.sqrMagnitude > 0.001f)
@@ -198,9 +246,16 @@ namespace LuckyNumbers.PhysicsPrototype
                 interiorPlayerRb.linearVelocity = launchVelocity;
             }
 
+            // Power 1: Launch torque clamped between 0 and _maxTorqueRotationSpeed
+            float maxSpeed = _maxTorqueRotationSpeed > 0.001f ? _maxTorqueRotationSpeed : 8.0f;
+            float minToss = _minTossTorqueSpeed > 0.001f ? _minTossTorqueSpeed : 3.5f;
+            float maxToss = _maxTossTorqueSpeed > 0.001f ? _maxTossTorqueSpeed : 5.5f;
+            minToss = Mathf.Clamp(minToss, 0f, maxSpeed);
+            maxToss = Mathf.Clamp(maxToss, minToss, maxSpeed);
+
             Vector3 randomTorqueAxis = UnityEngine.Random.onUnitSphere;
-            float randomTorqueSpeed = UnityEngine.Random.Range(_minTossTorqueSpeed, _maxTossTorqueSpeed);
-            Vector3 launchAngularVel = randomTorqueAxis * randomTorqueSpeed;
+            float randomTorqueSpeed = UnityEngine.Random.Range(minToss, maxToss);
+            Vector3 launchAngularVel = Vector3.ClampMagnitude(randomTorqueAxis * randomTorqueSpeed, maxSpeed);
 
             _rigidbody.angularVelocity = launchAngularVel;
             _currentRollAngularVel = launchAngularVel;
@@ -210,30 +265,30 @@ namespace LuckyNumbers.PhysicsPrototype
         {
             if (_rigidbody == null) return;
 
-            bool isGrounded = (_groundDetector != null) ? _groundDetector.EvaluateGroundedState() : true;
-            bool isActivelyRolling = _isPlayerRolling && _playerRollSpeed > 0.01f;
+            bool isGrounded = (_groundDetector != null) && _groundDetector.EvaluateGroundedState();
             bool isRestingFlat = (_faceTracker != null) && _faceTracker.IsRestingFlat;
 
             if (isGrounded)
             {
-                StepGroundPhysics(dt, isActivelyRolling, isRestingFlat);
+                StepGroundPhysics(dt, isRestingFlat);
             }
             else
             {
-                StepAirPhysics(dt, isActivelyRolling);
+                StepAirPhysics(dt);
             }
 
             if (_faceTracker != null)
             {
-                _faceTracker.UpdateFaces(isGrounded, isActivelyRolling, _currentRollAngularVel.magnitude);
+                _faceTracker.UpdateFaces(isGrounded, _isPlayerApplyingTorque, _currentRollAngularVel.magnitude);
             }
         }
 
-        private void StepGroundPhysics(float dt, bool isActivelyRolling, bool isRestingFlat)
+        private void StepGroundPhysics(float dt, bool isRestingFlat)
         {
-            float maxSpeed = _maxRollSpeed;
+            float maxTorqueSpeed = Mathf.Max(0f, _maxTorqueRotationSpeed);
+            float groundTargetSpeed = Mathf.Clamp(_maxGroundRollSpeed, 0f, maxTorqueSpeed);
 
-            if (isActivelyRolling)
+            if (_isPlayerApplyingTorque && maxTorqueSpeed > 0f)
             {
                 if (_rigidbody.isKinematic)
                 {
@@ -245,21 +300,21 @@ namespace LuckyNumbers.PhysicsPrototype
                     _faceTracker.SetRestingFlat(false);
                 }
 
-                Vector3 targetRollVel = _playerRollAxis * Mathf.Clamp(_playerRollSpeed, 0f, maxSpeed);
+                Vector3 targetRollVel = _playerTorqueAxis * groundTargetSpeed;
                 float dot = (_currentRollAngularVel.sqrMagnitude > 0.001f)
-                    ? Vector3.Dot(_currentRollAngularVel.normalized, _playerRollAxis)
+                    ? Vector3.Dot(_currentRollAngularVel.normalized, _playerTorqueAxis)
                     : 1f;
 
                 if (dot >= 0.05f && _currentRollAngularVel.sqrMagnitude > 0.01f)
                 {
                     Vector3 currentAxis = _currentRollAngularVel.normalized;
-                    Vector3 steeredAxis = Vector3.RotateTowards(currentAxis, _playerRollAxis, _steeringTurnRate * Mathf.Deg2Rad * dt, 0f).normalized;
+                    Vector3 steeredAxis = Vector3.RotateTowards(currentAxis, _playerTorqueAxis, _steeringTurnRate * Mathf.Deg2Rad * dt, 0f).normalized;
                     targetRollVel = steeredAxis * targetRollVel.magnitude;
                 }
 
-                float currentAccel = (dot < -0.05f) ? _reverseBrakeDeceleration : _rollAcceleration;
+                float currentAccel = (dot < -0.05f) ? _reverseBrakeDeceleration : _groundRollAcceleration;
                 _currentRollAngularVel = Vector3.MoveTowards(_currentRollAngularVel, targetRollVel, currentAccel * dt);
-                _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, maxSpeed);
+                _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, groundTargetSpeed);
             }
             else
             {
@@ -272,10 +327,12 @@ namespace LuckyNumbers.PhysicsPrototype
                 }
             }
 
-            if (isRestingFlat && !isActivelyRolling)
+            if (isRestingFlat && !_isPlayerApplyingTorque)
             {
                 _currentRollAngularVel = Vector3.zero;
             }
+
+            _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, maxTorqueSpeed);
 
             float faceRadius = (_groundDetector != null) ? _groundDetector.OuterFaceRadius : 6.424f;
             Vector3 rollLinearVel = Vector3.Cross(_currentRollAngularVel, Vector3.up) * (faceRadius * _travelSpeedMultiplier);
@@ -289,7 +346,7 @@ namespace LuckyNumbers.PhysicsPrototype
             {
                 CurrentTravelVelocity = Vector3.zero;
             }
-            else if (isActivelyRolling)
+            else if (_isPlayerApplyingTorque)
             {
                 _rigidbody.linearVelocity = new Vector3(rollLinearVel.x, surfaceYVel, rollLinearVel.z);
                 _rigidbody.angularVelocity = _currentRollAngularVel;
@@ -308,9 +365,9 @@ namespace LuckyNumbers.PhysicsPrototype
             }
         }
 
-        private void StepAirPhysics(float dt, bool isActivelyRolling)
+        private void StepAirPhysics(float dt)
         {
-            if (_rigidbody.isKinematic)
+            if (_rigidbody != null && _rigidbody.isKinematic)
             {
                 _rigidbody.isKinematic = false;
             }
@@ -320,48 +377,40 @@ namespace LuckyNumbers.PhysicsPrototype
                 _faceTracker.SetRestingFlat(false);
             }
 
-            // Sync with current physical angular velocity if not rolling actively
-            if (!isActivelyRolling && _currentRollAngularVel.sqrMagnitude < 0.01f)
+            float maxTorqueSpeed = Mathf.Max(0f, _maxTorqueRotationSpeed);
+
+
+            if (_isPlayerApplyingTorque && maxTorqueSpeed > 0f)
             {
-                _currentRollAngularVel = _rigidbody.angularVelocity;
+                // TWO POWERS INTERACTION:
+                // Power 2 (Player physical torque) directly accumulates against existing angular velocity (Power 1).
+                Vector3 playerTorqueDelta = _playerTorqueAxis * (_playerTorqueAccel * dt);
+                _currentRollAngularVel += playerTorqueDelta;
             }
 
-            if (isActivelyRolling)
-            {
-                // Player active aerial steering & orientation control
-                float targetAirSpeed = Mathf.Clamp(_playerRollSpeed, 0f, _maxAirRollSpeed);
-                Vector3 targetAirRollVel = _playerRollAxis * targetAirSpeed;
+            // Continuous air drag damping
+            _currentRollAngularVel = Vector3.MoveTowards(_currentRollAngularVel, Vector3.zero, _airAngularDamping * dt);
 
-                float dot = (_currentRollAngularVel.sqrMagnitude > 0.001f)
-                    ? Vector3.Dot(_currentRollAngularVel.normalized, _playerRollAxis)
-                    : 1f;
+            // Strict clamp between 0 and _maxTorqueRotationSpeed
+            _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, maxTorqueSpeed);
+            _rigidbody.angularVelocity = _currentRollAngularVel;
 
-                if (dot >= 0.05f && _currentRollAngularVel.sqrMagnitude > 0.01f)
-                {
-                    Vector3 currentAxis = _currentRollAngularVel.normalized;
-                    Vector3 steeredAxis = Vector3.RotateTowards(currentAxis, _playerRollAxis, _airSteeringTurnRate * Mathf.Deg2Rad * dt, 0f).normalized;
-                    targetAirRollVel = steeredAxis * targetAirRollVel.magnitude;
-                }
-
-                _currentRollAngularVel = Vector3.MoveTowards(_currentRollAngularVel, targetAirRollVel, _airAngularAcceleration * dt);
-                _currentRollAngularVel = Vector3.ClampMagnitude(_currentRollAngularVel, _maxAirRollSpeed);
-
-                _rigidbody.angularVelocity = _currentRollAngularVel;
-            }
-            else
-            {
-                // Conserve natural parabolic spin with subtle damping
-                _currentRollAngularVel = Vector3.MoveTowards(_currentRollAngularVel, Vector3.zero, _airAngularDamping * dt);
-                _rigidbody.angularVelocity = _currentRollAngularVel;
-            }
-
-            // Ballistic linear velocity is naturally governed by PhysX gravity in air
+            // Parabolic linear trajectory is governed by PhysX ballistic flight
             CurrentTravelVelocity = _rigidbody.linearVelocity;
         }
 
         private void ApplyTableRestingStability(float dt)
         {
             if (_faceTracker == null) return;
+
+            // Safety check: Die must actually be at the tabletop ground level to settle
+            if (_groundDetector != null)
+            {
+                if (!_groundDetector.IsGrounded || transform.position.y > (_groundDetector.TargetCenterY + 0.35f))
+                {
+                    return;
+                }
+            }
 
             Quaternion targetRotation = _faceTracker.GetTargetFlatRotation();
             float currentTilt = _faceTracker.CurrentTiltAngle;

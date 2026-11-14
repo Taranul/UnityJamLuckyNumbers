@@ -6,7 +6,7 @@ namespace LuckyNumbers.PhysicsPrototype
 {
     /// <summary>
     /// High-level facade for the icosahedron die. Orchestrates DieRollMotor, DieFaceTracker,
-    /// and DieGroundDetector to provide smooth arcade rolling and aerial agility.
+    /// and DieGroundDetector to provide smooth arcade rolling and Newtonian torque accumulation.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     [RequireComponent(typeof(DieFaceTracker))]
@@ -44,6 +44,7 @@ namespace LuckyNumbers.PhysicsPrototype
         public Vector3 CurrentRollAngularVelocity => _rollMotor != null ? _rollMotor.CurrentRollAngularVelocity : Vector3.zero;
         public float CurrentRollSpeed => _rollMotor != null ? _rollMotor.CurrentRollSpeed : 0f;
         public float CurrentRollEffort => _rollMotor != null ? _rollMotor.CurrentRollEffort : 0f;
+        public float MaxTorqueRotationSpeed => _rollMotor != null ? _rollMotor.MaxTorqueRotationSpeed : 25.0f;
 
         public int CurrentBottomFaceNumber => _faceTracker != null ? _faceTracker.CurrentBottomFaceNumber : 1;
         public int CurrentTopFaceNumber => _faceTracker != null ? _faceTracker.CurrentTopFaceNumber : 20;
@@ -112,15 +113,39 @@ namespace LuckyNumbers.PhysicsPrototype
         private void HandleTossInput()
         {
             if (!_enableKeyToss) return;
+
+            bool pressed = false;
             Keyboard kb = Keyboard.current;
-            if (kb != null && kb[_tossKey].wasPressedThisFrame)
+            if (kb != null)
+            {
+                if (kb[_tossKey].wasPressedThisFrame)
+                {
+                    pressed = true;
+                }
+            }
+            else
+            {
+                try
+                {
+                    if (Input.GetKeyDown(KeyCode.Space))
+                    {
+                        pressed = true;
+                    }
+                }
+                catch
+                {
+                    // Fallback in environments where legacy input is disabled
+                }
+            }
+
+            if (pressed)
             {
                 TossDie();
             }
         }
 
         /// <summary>
-        /// Launches the die into a parabolic trajectory with random deviation and torque.
+        /// Launches the die into a parabolic trajectory with initial torque (Power 1).
         /// </summary>
         [ContextMenu("Toss Die")]
         public void TossDie()
@@ -143,14 +168,24 @@ namespace LuckyNumbers.PhysicsPrototype
         }
 
         /// <summary>
-        /// Drives die rotation around a world axis driven by player movement.
-        /// Works both on ground (rolling) and in the air (aerial attitude control).
+        /// Applies player continuous torque to the die (Power 2), accelerating or compensating existing spin.
+        /// </summary>
+        public void ApplyPlayerTorque(Vector3 worldRollAxis, float angularAcceleration, float effort, Vector3 movementDir)
+        {
+            if (_rollMotor != null)
+            {
+                _rollMotor.ApplyPlayerTorque(worldRollAxis, angularAcceleration, effort, movementDir);
+            }
+        }
+
+        /// <summary>
+        /// Backward-compatible alias for driving roll from player.
         /// </summary>
         public void DriveRollFromPlayer(Vector3 worldRollAxis, float targetAngularSpeed, float effort, Vector3 movementDir)
         {
             if (_rollMotor != null)
             {
-                _rollMotor.DriveRoll(worldRollAxis, targetAngularSpeed, effort, movementDir);
+                _rollMotor.ApplyPlayerTorque(worldRollAxis, targetAngularSpeed, effort, movementDir);
             }
         }
 

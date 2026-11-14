@@ -140,7 +140,8 @@ namespace LuckyNumbers.PhysicsPrototype
                     for (int i = 0; i < contactCount; i++)
                     {
                         ContactPoint contact = collision.GetContact(i);
-                        if (contact.normal.y < 0.85f)
+                        // Only register wall push for steep surfaces (steeper than walkable slopes)
+                        if (contact.normal.y < 0.50f)
                         {
                             float pushDot = Vector3.Dot(_desiredDirection, -contact.normal);
                             if (pushDot > 0.10f)
