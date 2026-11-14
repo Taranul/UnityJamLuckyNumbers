@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -9,12 +10,15 @@ namespace LuckyNumbers.PhysicsPrototype
     /// <summary>
     /// Manages the semi-transparent overlay menu, sound loud bar (slider),
     /// Play and Start Again buttons, pause button, and countdown UI.
-    /// Can automatically build UI elements if not wired in the scene.
+    /// Exposes events so managers can subscribe without circular dependencies.
     /// </summary>
     public class GameMenuUI : MonoBehaviour
     {
-        [Header("Managers")]
-        [SerializeField] private GameManager _gameManager;
+        public event Action PlayRequested;
+        public event Action StartAgainRequested;
+        public event Action PauseRequested;
+
+        [Header("Soundtrack Manager")]
         [SerializeField] private SoundtrackManager _soundtrackManager;
 
         [Header("Menu Overlay")]
@@ -33,20 +37,14 @@ namespace LuckyNumbers.PhysicsPrototype
         [SerializeField] private Button _hudPauseButton;
 
         [Inject]
-        public void Construct(GameManager gameManager, SoundtrackManager soundtrackManager)
+        public void Construct(SoundtrackManager soundtrackManager)
         {
-            _gameManager = gameManager;
             _soundtrackManager = soundtrackManager;
         }
 
         private void Awake()
         {
             EnsureEventSystem();
-
-            if (_gameManager == null)
-            {
-                _gameManager = FindFirstObjectByType<GameManager>();
-            }
 
             if (_soundtrackManager == null)
             {
@@ -109,18 +107,12 @@ namespace LuckyNumbers.PhysicsPrototype
 
         private void OnPlayClicked()
         {
-            if (_gameManager != null)
-            {
-                _gameManager.PlayPressed();
-            }
+            PlayRequested?.Invoke();
         }
 
         private void OnStartAgainClicked()
         {
-            if (_gameManager != null)
-            {
-                _gameManager.StartAgainPressed();
-            }
+            StartAgainRequested?.Invoke();
         }
 
         private void OnVolumeChanged(float value)
@@ -134,10 +126,7 @@ namespace LuckyNumbers.PhysicsPrototype
 
         private void OnHudPauseClicked()
         {
-            if (_gameManager != null)
-            {
-                _gameManager.PauseGame();
-            }
+            PauseRequested?.Invoke();
         }
 
         private void UpdateVolumeLabel(float value)
@@ -235,15 +224,23 @@ namespace LuckyNumbers.PhysicsPrototype
             {
                 defaultFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
             }
+            if (defaultFont == null)
+            {
+                try
+                {
+                    defaultFont = Font.CreateDynamicFontFromOSFont("Arial", 16);
+                }
+                catch
+                {
+                    // Fallback
+                }
+            }
 
             Transform rootTransform = canvas.transform;
 
             // 1. Semi-transparent Menu Overlay
-            Transform existingMenu = rootTransform.Find("MenuOverlayPanel");
-            GameObject menuObj = existingMenu != null ? existingMenu.gameObject : new GameObject("MenuOverlayPanel");
-            menuObj.transform.SetParent(rootTransform, false);
-
-            RectTransform menuRt = menuObj.GetComponent<RectTransform>() ?? menuObj.AddComponent<RectTransform>();
+            GameObject menuObj = CreateUIObject("MenuOverlayPanel", rootTransform);
+            RectTransform menuRt = menuObj.GetComponent<RectTransform>();
             menuRt.anchorMin = Vector2.zero;
             menuRt.anchorMax = Vector2.one;
             menuRt.sizeDelta = Vector2.zero;
@@ -256,11 +253,8 @@ namespace LuckyNumbers.PhysicsPrototype
             _menuPanel = menuObj;
 
             // Inner Menu Card
-            Transform existingCard = menuObj.transform.Find("MenuCard");
-            GameObject cardObj = existingCard != null ? existingCard.gameObject : new GameObject("MenuCard");
-            cardObj.transform.SetParent(menuObj.transform, false);
-
-            RectTransform cardRt = cardObj.GetComponent<RectTransform>() ?? cardObj.AddComponent<RectTransform>();
+            GameObject cardObj = CreateUIObject("MenuCard", menuObj.transform);
+            RectTransform cardRt = cardObj.GetComponent<RectTransform>();
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
             cardRt.anchorMax = new Vector2(0.5f, 0.5f);
             cardRt.pivot = new Vector2(0.5f, 0.5f);
@@ -305,11 +299,8 @@ namespace LuckyNumbers.PhysicsPrototype
             _volumeSlider = sliderObj.GetComponent<Slider>();
 
             // 2. Countdown Panel
-            Transform existingCd = rootTransform.Find("CountdownPanel");
-            GameObject cdObj = existingCd != null ? existingCd.gameObject : new GameObject("CountdownPanel");
-            cdObj.transform.SetParent(rootTransform, false);
-
-            RectTransform cdRt = cdObj.GetComponent<RectTransform>() ?? cdObj.AddComponent<RectTransform>();
+            GameObject cdObj = CreateUIObject("CountdownPanel", rootTransform);
+            RectTransform cdRt = cdObj.GetComponent<RectTransform>();
             cdRt.anchorMin = new Vector2(0.5f, 0.5f);
             cdRt.anchorMax = new Vector2(0.5f, 0.5f);
             cdRt.pivot = new Vector2(0.5f, 0.5f);
@@ -324,11 +315,8 @@ namespace LuckyNumbers.PhysicsPrototype
             _countdownPanel.SetActive(false);
 
             // 3. HUD Pause Button (top right)
-            Transform existingPause = rootTransform.Find("HudPauseButton");
-            GameObject pauseBtnObj = existingPause != null ? existingPause.gameObject : new GameObject("HudPauseButton");
-            pauseBtnObj.transform.SetParent(rootTransform, false);
-
-            RectTransform pauseRt = pauseBtnObj.GetComponent<RectTransform>() ?? pauseBtnObj.AddComponent<RectTransform>();
+            GameObject pauseBtnObj = CreateUIObject("HudPauseButton", rootTransform);
+            RectTransform pauseRt = pauseBtnObj.GetComponent<RectTransform>();
             pauseRt.anchorMin = new Vector2(1f, 1f);
             pauseRt.anchorMax = new Vector2(1f, 1f);
             pauseRt.pivot = new Vector2(1f, 1f);
@@ -346,14 +334,40 @@ namespace LuckyNumbers.PhysicsPrototype
                 Color.white, defaultFont);
         }
 
+        private static GameObject CreateUIObject(string name, Transform parent)
+        {
+            Transform existing = (parent != null) ? parent.Find(name) : null;
+            if (existing != null)
+            {
+                RectTransform existingRt = existing.GetComponent<RectTransform>();
+                if (existingRt != null)
+                {
+                    return existing.gameObject;
+                }
+
+                if (Application.isPlaying)
+                {
+                    Destroy(existing.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(existing.gameObject);
+                }
+            }
+
+            GameObject obj = new GameObject(name, typeof(RectTransform));
+            if (parent != null)
+            {
+                obj.transform.SetParent(parent, false);
+            }
+            return obj;
+        }
+
         private GameObject CreateTextElement(Transform parent, string name, string text, int fontSize, FontStyle style,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta, Color color, Font font)
         {
-            Transform existing = parent.Find(name);
-            GameObject obj = existing != null ? existing.gameObject : new GameObject(name);
-            obj.transform.SetParent(parent, false);
-
-            RectTransform rt = obj.GetComponent<RectTransform>() ?? obj.AddComponent<RectTransform>();
+            GameObject obj = CreateUIObject(name, parent);
+            RectTransform rt = obj.GetComponent<RectTransform>();
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
             rt.pivot = new Vector2(0.5f, 0.5f);
@@ -361,7 +375,10 @@ namespace LuckyNumbers.PhysicsPrototype
             rt.sizeDelta = sizeDelta;
 
             Text txt = obj.GetComponent<Text>() ?? obj.AddComponent<Text>();
-            txt.font = font;
+            if (font != null)
+            {
+                txt.font = font;
+            }
             txt.text = text;
             txt.fontSize = fontSize;
             txt.fontStyle = style;
@@ -376,11 +393,8 @@ namespace LuckyNumbers.PhysicsPrototype
             Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta,
             Color normalColor, Font font, out Text buttonText)
         {
-            Transform existing = parent.Find(name);
-            GameObject btnObj = existing != null ? existing.gameObject : new GameObject(name);
-            btnObj.transform.SetParent(parent, false);
-
-            RectTransform rt = btnObj.GetComponent<RectTransform>() ?? btnObj.AddComponent<RectTransform>();
+            GameObject btnObj = CreateUIObject(name, parent);
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
             rt.pivot = new Vector2(0.5f, 0.5f);
@@ -407,11 +421,8 @@ namespace LuckyNumbers.PhysicsPrototype
         private GameObject CreateSliderElement(Transform parent, string name,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta)
         {
-            Transform existing = parent.Find(name);
-            GameObject sliderObj = existing != null ? existing.gameObject : new GameObject(name);
-            sliderObj.transform.SetParent(parent, false);
-
-            RectTransform rt = sliderObj.GetComponent<RectTransform>() ?? sliderObj.AddComponent<RectTransform>();
+            GameObject sliderObj = CreateUIObject(name, parent);
+            RectTransform rt = sliderObj.GetComponent<RectTransform>();
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
             rt.pivot = new Vector2(0.5f, 0.5f);
@@ -423,11 +434,8 @@ namespace LuckyNumbers.PhysicsPrototype
             slider.maxValue = 1f;
 
             // Background
-            Transform existingBg = sliderObj.transform.Find("Background");
-            GameObject bgObj = existingBg != null ? existingBg.gameObject : new GameObject("Background");
-            bgObj.transform.SetParent(sliderObj.transform, false);
-
-            RectTransform bgRt = bgObj.GetComponent<RectTransform>() ?? bgObj.AddComponent<RectTransform>();
+            GameObject bgObj = CreateUIObject("Background", sliderObj.transform);
+            RectTransform bgRt = bgObj.GetComponent<RectTransform>();
             bgRt.anchorMin = new Vector2(0f, 0.25f);
             bgRt.anchorMax = new Vector2(1f, 0.75f);
             bgRt.sizeDelta = Vector2.zero;
@@ -437,22 +445,16 @@ namespace LuckyNumbers.PhysicsPrototype
             bgImg.color = new Color(0.18f, 0.22f, 0.32f, 1f);
 
             // Fill Area
-            Transform existingFa = sliderObj.transform.Find("Fill Area");
-            GameObject faObj = existingFa != null ? existingFa.gameObject : new GameObject("Fill Area");
-            faObj.transform.SetParent(sliderObj.transform, false);
-
-            RectTransform faRt = faObj.GetComponent<RectTransform>() ?? faObj.AddComponent<RectTransform>();
+            GameObject faObj = CreateUIObject("Fill Area", sliderObj.transform);
+            RectTransform faRt = faObj.GetComponent<RectTransform>();
             faRt.anchorMin = new Vector2(0f, 0.25f);
             faRt.anchorMax = new Vector2(1f, 0.75f);
             faRt.sizeDelta = Vector2.zero;
             faRt.anchoredPosition = Vector2.zero;
 
             // Fill
-            Transform existingFill = faObj.transform.Find("Fill");
-            GameObject fillObj = existingFill != null ? existingFill.gameObject : new GameObject("Fill");
-            fillObj.transform.SetParent(faObj.transform, false);
-
-            RectTransform fillRt = fillObj.GetComponent<RectTransform>() ?? fillObj.AddComponent<RectTransform>();
+            GameObject fillObj = CreateUIObject("Fill", faObj.transform);
+            RectTransform fillRt = fillObj.GetComponent<RectTransform>();
             fillRt.anchorMin = Vector2.zero;
             fillRt.anchorMax = Vector2.one;
             fillRt.sizeDelta = Vector2.zero;
@@ -460,22 +462,16 @@ namespace LuckyNumbers.PhysicsPrototype
             Image fillImg = fillObj.GetComponent<Image>() ?? fillObj.AddComponent<Image>();
             fillImg.color = new Color(0.35f, 0.72f, 0.95f, 1f);
 
-            // Handle Area
-            Transform existingHa = sliderObj.transform.Find("Handle Slide Area");
-            GameObject haObj = existingHa != null ? existingHa.gameObject : new GameObject("Handle Slide Area");
-            haObj.transform.SetParent(sliderObj.transform, false);
-
-            RectTransform haRt = haObj.GetComponent<RectTransform>() ?? haObj.AddComponent<RectTransform>();
+            // Handle Slide Area
+            GameObject haObj = CreateUIObject("Handle Slide Area", sliderObj.transform);
+            RectTransform haRt = haObj.GetComponent<RectTransform>();
             haRt.anchorMin = Vector2.zero;
             haRt.anchorMax = Vector2.one;
             haRt.sizeDelta = Vector2.zero;
 
             // Handle
-            Transform existingHandle = haObj.transform.Find("Handle");
-            GameObject handleObj = existingHandle != null ? existingHandle.gameObject : new GameObject("Handle");
-            handleObj.transform.SetParent(haObj.transform, false);
-
-            RectTransform handleRt = handleObj.GetComponent<RectTransform>() ?? handleObj.AddComponent<RectTransform>();
+            GameObject handleObj = CreateUIObject("Handle", haObj.transform);
+            RectTransform handleRt = handleObj.GetComponent<RectTransform>();
             handleRt.sizeDelta = new Vector2(26f, 26f);
 
             Image handleImg = handleObj.GetComponent<Image>() ?? handleObj.AddComponent<Image>();

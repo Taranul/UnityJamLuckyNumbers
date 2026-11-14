@@ -239,6 +239,14 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             }
             soundSo.ApplyModifiedProperties();
 
+            if (menuUI != null)
+            {
+                SerializedObject menuSo = new SerializedObject(menuUI);
+                SerializedProperty soundProp = menuSo.FindProperty("_soundtrackManager");
+                if (soundProp != null) soundProp.objectReferenceValue = soundtrackMgr;
+                menuSo.ApplyModifiedProperties();
+            }
+
             // GameManager setup
             GameObject gmObj = GameObject.Find("GameManager");
             if (gmObj == null)

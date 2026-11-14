@@ -43,16 +43,28 @@ namespace LuckyNumbers.PhysicsPrototype
             SoundtrackManager soundtrack,
             GameMenuUI menuUI)
         {
+            UnsubscribeMenuEvents();
             _player = player;
             _die = die;
             _camera = camera;
             _soundtrack = soundtrack;
             _menuUI = menuUI;
+            SubscribeMenuEvents();
         }
 
         private void Awake()
         {
             FindSceneReferences();
+        }
+
+        private void OnEnable()
+        {
+            SubscribeMenuEvents();
+        }
+
+        private void OnDisable()
+        {
+            UnsubscribeMenuEvents();
         }
 
         private void Start()
@@ -72,7 +84,34 @@ namespace LuckyNumbers.PhysicsPrototype
             if (_die == null) _die = FindFirstObjectByType<IcosahedronController>();
             if (_camera == null) _camera = FindFirstObjectByType<CameraController>();
             if (_soundtrack == null) _soundtrack = FindFirstObjectByType<SoundtrackManager>();
-            if (_menuUI == null) _menuUI = FindFirstObjectByType<GameMenuUI>();
+            if (_menuUI == null)
+            {
+                _menuUI = FindFirstObjectByType<GameMenuUI>();
+                SubscribeMenuEvents();
+            }
+        }
+
+        private void SubscribeMenuEvents()
+        {
+            if (_menuUI != null)
+            {
+                _menuUI.PlayRequested -= PlayPressed;
+                _menuUI.PlayRequested += PlayPressed;
+                _menuUI.StartAgainRequested -= StartAgainPressed;
+                _menuUI.StartAgainRequested += StartAgainPressed;
+                _menuUI.PauseRequested -= PauseGame;
+                _menuUI.PauseRequested += PauseGame;
+            }
+        }
+
+        private void UnsubscribeMenuEvents()
+        {
+            if (_menuUI != null)
+            {
+                _menuUI.PlayRequested -= PlayPressed;
+                _menuUI.StartAgainRequested -= StartAgainPressed;
+                _menuUI.PauseRequested -= PauseGame;
+            }
         }
 
         private void CacheSpawnPositions()
