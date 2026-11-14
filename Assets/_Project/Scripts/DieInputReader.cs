@@ -10,9 +10,19 @@ namespace LuckyNumbers.PhysicsPrototype
     {
         [SerializeField] private InputActionReference _moveActionReference;
 
-        public Vector2 MoveInput => _moveInput;
-        public bool HasMoveInput => _moveInput.sqrMagnitude > 0.001f;
+        public Vector2 MoveInput => _inputBlocked ? Vector2.zero : _moveInput;
+        public bool HasMoveInput => !_inputBlocked && _moveInput.sqrMagnitude > 0.001f;
+        public bool InputBlocked
+        {
+            get => _inputBlocked;
+            set
+            {
+                _inputBlocked = value;
+                if (_inputBlocked) _moveInput = Vector2.zero;
+            }
+        }
 
+        private bool _inputBlocked;
         private InputAction _fallbackMoveAction;
         private Vector2 _moveInput;
 
@@ -61,6 +71,12 @@ namespace LuckyNumbers.PhysicsPrototype
 
         private void ReadInput()
         {
+            if (_inputBlocked)
+            {
+                _moveInput = Vector2.zero;
+                return;
+            }
+
             if (_moveActionReference != null && _moveActionReference.action != null)
             {
                 _moveInput = _moveActionReference.action.ReadValue<Vector2>();

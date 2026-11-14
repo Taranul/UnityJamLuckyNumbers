@@ -169,6 +169,21 @@ namespace LuckyNumbers.PhysicsPrototype
         }
 
         /// <summary>
+        /// Fully resets the motor motion and states.
+        /// </summary>
+        public void ResetMotor()
+        {
+            StopRoll();
+            _currentRollAngularVel = Vector3.zero;
+            CurrentTravelVelocity = Vector3.zero;
+            if (_rigidbody != null)
+            {
+                _rigidbody.linearVelocity = Vector3.zero;
+                _rigidbody.angularVelocity = Vector3.zero;
+            }
+        }
+
+        /// <summary>
         /// Applies an angular impulse kick from an interior wall bounce, clamped by max torque rotation speed.
         /// </summary>
         public void ApplyWallImpactKick(Vector3 rollAxis, float angularImpulse)

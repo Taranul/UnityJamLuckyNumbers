@@ -15,6 +15,12 @@ namespace LuckyNumbers.PhysicsPrototype
         [SerializeField] private PlayerController _playerController;
         [SerializeField] private CameraController _cameraController;
 
+        [Header("Game Flow & Audio")]
+        [SerializeField] private GameManager _gameManager;
+        [SerializeField] private SoundtrackManager _soundtrackManager;
+        [SerializeField] private GameMenuUI _gameMenuUI;
+        [SerializeField] private DieHUD _dieHUD;
+
         protected override void Configure(IContainerBuilder builder)
         {
             if (_icosahedronController != null)
@@ -52,6 +58,42 @@ namespace LuckyNumbers.PhysicsPrototype
             else
             {
                 builder.RegisterComponentInHierarchy<CameraController>();
+            }
+
+            if (_soundtrackManager != null)
+            {
+                builder.RegisterComponent(_soundtrackManager);
+            }
+            else
+            {
+                builder.RegisterComponentInHierarchy<SoundtrackManager>();
+            }
+
+            if (_gameManager != null)
+            {
+                builder.RegisterComponent(_gameManager);
+            }
+            else
+            {
+                builder.RegisterComponentInHierarchy<GameManager>();
+            }
+
+            if (_gameMenuUI != null)
+            {
+                builder.RegisterComponent(_gameMenuUI);
+            }
+            else
+            {
+                builder.RegisterComponentInHierarchy<GameMenuUI>();
+            }
+
+            if (_dieHUD != null)
+            {
+                builder.RegisterComponent(_dieHUD);
+            }
+            else
+            {
+                builder.RegisterComponentInHierarchy<DieHUD>();
             }
         }
     }

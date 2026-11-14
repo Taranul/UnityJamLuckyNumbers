@@ -492,5 +492,27 @@ namespace LuckyNumbers.PhysicsPrototype
             _isPushingWall = true;
             _wallPushDot = Mathf.Clamp01(_wallPushDot + pushDot);
         }
+
+        /// <summary>
+        /// Resets all internal locomotion states and stops motion.
+        /// </summary>
+        public void ResetState()
+        {
+            _lastIcoContactTime = -100f;
+            _lastGroundedTime = -100f;
+            _floorNormal = Vector3.up;
+            _hasFloorContact = false;
+            _hasAnyContact = false;
+            _wallNormals.Clear();
+            _isPushingWall = false;
+            _wallPushDot = 0f;
+            _lastMoveInput = Vector2.zero;
+            _lastDesiredDirection = Vector3.zero;
+            if (_rigidbody != null)
+            {
+                _rigidbody.linearVelocity = Vector3.zero;
+                _rigidbody.angularVelocity = Vector3.zero;
+            }
+        }
     }
 }

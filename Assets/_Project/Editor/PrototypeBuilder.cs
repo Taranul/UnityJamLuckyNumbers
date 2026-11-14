@@ -2,6 +2,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using LuckyNumbers.PhysicsPrototype;
 
 namespace LuckyNumbers.PhysicsPrototype.Editor
 {
@@ -171,15 +173,91 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             }
 
             Camera mainCam = Camera.main;
+            CameraController camCtrl = null;
             if (mainCam != null)
             {
-                CameraController camCtrl = mainCam.GetComponent<CameraController>();
+                camCtrl = mainCam.GetComponent<CameraController>();
                 if (camCtrl == null)
                 {
                     camCtrl = mainCam.gameObject.AddComponent<CameraController>();
                     camCtrl.SetTarget(player.transform);
                 }
             }
+
+            // HUD Canvas setup
+            GameObject hudObj = GameObject.Find("HUD");
+            if (hudObj != null)
+            {
+                hudObj.SetActive(true);
+            }
+
+            // DieHUD banner setup
+            DieHUD dieHUD = null;
+            GameObject bannerObj = GameObject.Find("RollStatusBanner");
+            if (bannerObj != null)
+            {
+                dieHUD = bannerObj.GetComponent<DieHUD>() ?? bannerObj.AddComponent<DieHUD>();
+                SerializedObject hudSo = new SerializedObject(dieHUD);
+                SerializedProperty ctrlProp = hudSo.FindProperty("_controller");
+                if (ctrlProp != null) ctrlProp.objectReferenceValue = icoController;
+                SerializedProperty panelProp = hudSo.FindProperty("_panelImage");
+                if (panelProp != null) panelProp.objectReferenceValue = bannerObj.GetComponent<Image>();
+                SerializedProperty txtProp = hudSo.FindProperty("_statusText");
+                if (txtProp != null) txtProp.objectReferenceValue = bannerObj.GetComponentInChildren<Text>();
+                hudSo.ApplyModifiedProperties();
+            }
+
+            // GameMenuUI setup
+            GameMenuUI menuUI = null;
+            if (hudObj != null)
+            {
+                menuUI = hudObj.GetComponent<GameMenuUI>() ?? hudObj.AddComponent<GameMenuUI>();
+                menuUI.BuildUIHierarchy();
+            }
+
+            // SoundtrackManager setup
+            GameObject audioObj = GameObject.Find("SoundtrackManager");
+            if (audioObj == null)
+            {
+                audioObj = new GameObject("SoundtrackManager");
+            }
+            AudioSource audioSrc = audioObj.GetComponent<AudioSource>() ?? audioObj.AddComponent<AudioSource>();
+            audioSrc.playOnAwake = false;
+            audioSrc.loop = true;
+            audioSrc.spatialBlend = 0f;
+            AudioClip soundtrackClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/MainSoundtrack.mp3");
+            if (soundtrackClip != null)
+            {
+                audioSrc.clip = soundtrackClip;
+            }
+            SoundtrackManager soundtrackMgr = audioObj.GetComponent<SoundtrackManager>() ?? audioObj.AddComponent<SoundtrackManager>();
+            SerializedObject soundSo = new SerializedObject(soundtrackMgr);
+            SerializedProperty clipProp = soundSo.FindProperty("_soundtrackClip");
+            if (clipProp != null && soundtrackClip != null)
+            {
+                clipProp.objectReferenceValue = soundtrackClip;
+            }
+            soundSo.ApplyModifiedProperties();
+
+            // GameManager setup
+            GameObject gmObj = GameObject.Find("GameManager");
+            if (gmObj == null)
+            {
+                gmObj = new GameObject("GameManager");
+            }
+            GameManager gameManager = gmObj.GetComponent<GameManager>() ?? gmObj.AddComponent<GameManager>();
+            SerializedObject gmSo = new SerializedObject(gameManager);
+            SerializedProperty gmPlayerProp = gmSo.FindProperty("_player");
+            if (gmPlayerProp != null) gmPlayerProp.objectReferenceValue = player.GetComponent<PlayerController>();
+            SerializedProperty gmDieProp = gmSo.FindProperty("_die");
+            if (gmDieProp != null) gmDieProp.objectReferenceValue = icoController;
+            SerializedProperty gmCamProp = gmSo.FindProperty("_camera");
+            if (gmCamProp != null) gmCamProp.objectReferenceValue = camCtrl;
+            SerializedProperty gmSoundProp = gmSo.FindProperty("_soundtrack");
+            if (gmSoundProp != null) gmSoundProp.objectReferenceValue = soundtrackMgr;
+            SerializedProperty gmMenuProp = gmSo.FindProperty("_menuUI");
+            if (gmMenuProp != null) gmMenuProp.objectReferenceValue = menuUI;
+            gmSo.ApplyModifiedProperties();
 
             GameObject scopeObj = GameObject.Find("GameLifetimeScope");
             if (scopeObj == null)
@@ -190,6 +268,26 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             if (scope == null)
             {
                 scope = scopeObj.AddComponent<GameLifetimeScope>();
+            }
+
+            if (scope != null)
+            {
+                SerializedObject scopeSo = new SerializedObject(scope);
+                SerializedProperty scopeIco = scopeSo.FindProperty("_icosahedronController");
+                if (scopeIco != null) scopeIco.objectReferenceValue = icoController;
+                SerializedProperty scopePlayer = scopeSo.FindProperty("_playerController");
+                if (scopePlayer != null) scopePlayer.objectReferenceValue = player.GetComponent<PlayerController>();
+                SerializedProperty scopeCam = scopeSo.FindProperty("_cameraController");
+                if (scopeCam != null) scopeCam.objectReferenceValue = camCtrl;
+                SerializedProperty scopeGm = scopeSo.FindProperty("_gameManager");
+                if (scopeGm != null) scopeGm.objectReferenceValue = gameManager;
+                SerializedProperty scopeSound = scopeSo.FindProperty("_soundtrackManager");
+                if (scopeSound != null) scopeSound.objectReferenceValue = soundtrackMgr;
+                SerializedProperty scopeMenu = scopeSo.FindProperty("_gameMenuUI");
+                if (scopeMenu != null) scopeMenu.objectReferenceValue = menuUI;
+                SerializedProperty scopeHud = scopeSo.FindProperty("_dieHUD");
+                if (scopeHud != null) scopeHud.objectReferenceValue = dieHUD;
+                scopeSo.ApplyModifiedProperties();
             }
 
             GameObject plane = GameObject.Find("Plane");

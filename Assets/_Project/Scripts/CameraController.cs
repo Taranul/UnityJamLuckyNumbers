@@ -49,8 +49,13 @@ namespace LuckyNumbers.PhysicsPrototype
         [FormerlySerializedAs("landingShakeMagnitude")]
         [SerializeField] private float _landingShakeMagnitude = 0.28f;
 
+        public bool OrbitBlocked { get; set; }
+
         private float _yaw;
         private float _pitch = 22f;
+        private float _initialYaw;
+        private float _initialPitch;
+        private float _initialDistance;
         private Vector3 _currentVelocity;
         private float _landingShakeTimer;
         private IcosahedronController _icoController;
@@ -73,6 +78,10 @@ namespace LuckyNumbers.PhysicsPrototype
                 _yaw = angles.y;
                 _pitch = angles.x;
             }
+
+            _initialYaw = _yaw;
+            _initialPitch = _pitch;
+            _initialDistance = _distance;
 
             if (_icoController == null)
             {
@@ -101,20 +110,23 @@ namespace LuckyNumbers.PhysicsPrototype
         {
             if (_target == null) return;
 
-            Mouse mouse = Mouse.current;
-            if (mouse != null)
+            if (!OrbitBlocked)
             {
-                if (mouse.rightButton.isPressed)
+                Mouse mouse = Mouse.current;
+                if (mouse != null)
                 {
-                    Vector2 delta = mouse.delta.ReadValue() * (_mouseSensitivity * 0.1f);
-                    _yaw += delta.x;
-                    _pitch = Mathf.Clamp(_pitch - delta.y, _minPitch, _maxPitch);
-                }
+                    if (mouse.rightButton.isPressed)
+                    {
+                        Vector2 delta = mouse.delta.ReadValue() * (_mouseSensitivity * 0.1f);
+                        _yaw += delta.x;
+                        _pitch = Mathf.Clamp(_pitch - delta.y, _minPitch, _maxPitch);
+                    }
 
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                {
-                    _distance = Mathf.Clamp(_distance - scroll * _zoomSensitivity, _minDistance, _maxDistance);
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(scroll) > 0.01f)
+                    {
+                        _distance = Mathf.Clamp(_distance - scroll * _zoomSensitivity, _minDistance, _maxDistance);
+                    }
                 }
             }
 
@@ -133,6 +145,15 @@ namespace LuckyNumbers.PhysicsPrototype
 
             transform.position = Vector3.SmoothDamp(transform.position, targetPosition, ref _currentVelocity, _positionSmoothTime);
             transform.rotation = rotation;
+        }
+
+        public void ResetView()
+        {
+            _yaw = _initialYaw;
+            _pitch = _initialPitch;
+            _distance = _initialDistance;
+            _currentVelocity = Vector3.zero;
+            _landingShakeTimer = 0f;
         }
 
         public void SetTarget(Transform newTarget)

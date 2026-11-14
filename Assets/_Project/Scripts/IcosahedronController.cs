@@ -53,6 +53,7 @@ namespace LuckyNumbers.PhysicsPrototype
         public float CurrentTiltAngle => _faceTracker != null ? _faceTracker.CurrentTiltAngle : 0f;
         public bool IsRestingFlat => _faceTracker != null && _faceTracker.IsRestingFlat;
         public bool IsGroundedOnTable => _groundDetector != null && _groundDetector.IsGrounded;
+        public bool TossBlocked { get; set; }
 
         /// <summary>
         /// Fired when the die settles flat onto a new face.
@@ -112,7 +113,7 @@ namespace LuckyNumbers.PhysicsPrototype
 
         private void HandleTossInput()
         {
-            if (!_enableKeyToss) return;
+            if (!_enableKeyToss || TossBlocked || Time.timeScale <= 0f) return;
 
             bool pressed = false;
             Keyboard kb = Keyboard.current;
@@ -197,6 +198,29 @@ namespace LuckyNumbers.PhysicsPrototype
             if (_rollMotor != null)
             {
                 _rollMotor.StopRoll();
+            }
+        }
+
+        /// <summary>
+        /// Resets the die to its spawn position and rotation, zeroing all motion.
+        /// </summary>
+        public void ResetToSpawn(Vector3 spawnPosition, Quaternion spawnRotation)
+        {
+            transform.position = spawnPosition;
+            transform.rotation = spawnRotation;
+            if (_rollMotor != null)
+            {
+                _rollMotor.ResetMotor();
+            }
+            if (_faceTracker != null)
+            {
+                _faceTracker.InitializeFaceData();
+                _faceTracker.SetRestingFlat(true);
+            }
+            if (TargetRigidbody != null)
+            {
+                TargetRigidbody.linearVelocity = Vector3.zero;
+                TargetRigidbody.angularVelocity = Vector3.zero;
             }
         }
 

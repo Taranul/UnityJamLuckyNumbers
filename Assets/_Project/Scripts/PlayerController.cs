@@ -153,5 +153,23 @@ namespace LuckyNumbers.PhysicsPrototype
                 }
             }
         }
+
+        /// <summary>
+        /// Resets the player to initial spawn position and zeroes velocity.
+        /// </summary>
+        public void ResetToSpawn(Vector3 spawnPosition, Quaternion spawnRotation)
+        {
+            transform.position = spawnPosition;
+            transform.rotation = spawnRotation;
+            if (TryGetComponent<Rigidbody>(out var rb))
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+            if (_motor != null)
+            {
+                _motor.ResetState();
+            }
+        }
     }
 }
