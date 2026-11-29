@@ -72,6 +72,10 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             {
                 icosahedron.AddComponent<DieGroundDetector>();
             }
+            if (icosahedron.GetComponent<DieFaceHighlighter>() == null)
+            {
+                icosahedron.AddComponent<DieFaceHighlighter>();
+            }
 
             DieRollMotor rollMotor = icosahedron.GetComponent<DieRollMotor>();
             if (rollMotor == null)
@@ -111,7 +115,7 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             icoGen.BuildIcosahedron();
 
             float floorY = -icoGen.FaceCenterDistance;
-            Vector3 spawnPos = new Vector3(0f, floorY + 1.05f, 0f);
+            Vector3 spawnPos = new Vector3(0f, floorY + 2.05f, 0f);
 
             GameObject player = GameObject.Find("Player");
             if (player == null)
@@ -127,9 +131,51 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             player.layer = playerLayer;
 
             MeshRenderer playerRenderer = player.GetComponent<MeshRenderer>();
-            if (playerRenderer != null && playerMat != null && playerRenderer.sharedMaterial == null)
+            if (playerRenderer != null)
             {
-                playerRenderer.sharedMaterial = playerMat;
+                playerRenderer.enabled = false;
+            }
+
+            // Setup 3D Character Model from Export_Unity
+            GameObject charPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Export_Unity/GJ_Character_Humanoid_Merged.fbx")
+                ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Export_Unity/GJ_Character_Humanoid.fbx");
+            Material charMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/GJ_Character_Lit.mat");
+            RuntimeAnimatorController charAnimController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Project/Resources/CharacterAnimatorController.controller");
+
+            Transform existingModel = player.transform.Find("CharacterModel");
+            GameObject modelObj = (existingModel != null) ? existingModel.gameObject : null;
+            if (modelObj == null && charPrefab != null)
+            {
+                modelObj = (GameObject)PrefabUtility.InstantiatePrefab(charPrefab, player.transform);
+                modelObj.name = "CharacterModel";
+            }
+
+            if (modelObj != null)
+            {
+                modelObj.transform.SetParent(player.transform, false);
+                modelObj.transform.localPosition = new Vector3(0f, -2.0f, 0f);
+                modelObj.transform.localRotation = Quaternion.identity;
+                modelObj.transform.localScale = new Vector3(2f, 2f, 2f);
+
+                Animator rootAnimator = modelObj.GetComponent<Animator>() ?? modelObj.GetComponentInChildren<Animator>(true);
+                if (rootAnimator != null)
+                {
+                    rootAnimator.enabled = true;
+                    rootAnimator.applyRootMotion = false;
+                    if (charAnimController != null)
+                    {
+                        rootAnimator.runtimeAnimatorController = charAnimController;
+                    }
+                }
+
+                if (charMat != null)
+                {
+                    Renderer[] rends = modelObj.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < rends.Length; i++)
+                    {
+                        rends[i].sharedMaterial = charMat;
+                    }
+                }
             }
 
             CapsuleCollider playerCol = player.GetComponent<CapsuleCollider>();
@@ -137,11 +183,11 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             {
                 playerCol = player.AddComponent<CapsuleCollider>();
                 playerCol.center = Vector3.zero;
-                playerCol.height = 2f;
-                playerCol.radius = 0.5f;
                 playerCol.material = interiorPhysMat;
                 playerCol.contactOffset = 0.005f;
             }
+            playerCol.height = 4f;
+            playerCol.radius = 1f;
 
             Rigidbody playerRb = player.GetComponent<Rigidbody>();
             if (playerRb == null)
@@ -162,6 +208,17 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             {
                 playerCtrl = player.AddComponent<PlayerController>();
             }
+
+            SerializedObject pcSo = new SerializedObject(playerCtrl);
+            SerializedProperty charModelProp = pcSo.FindProperty("_characterModel");
+            if (charModelProp != null && modelObj != null) charModelProp.objectReferenceValue = modelObj;
+            SerializedProperty charMatProp = pcSo.FindProperty("_characterMaterial");
+            if (charMatProp != null && charMat != null) charMatProp.objectReferenceValue = charMat;
+            SerializedProperty charScaleProp = pcSo.FindProperty("_characterScale");
+            if (charScaleProp != null) charScaleProp.floatValue = 2f;
+            SerializedProperty animCtrlProp = pcSo.FindProperty("_animatorController");
+            if (animCtrlProp != null && charAnimController != null) animCtrlProp.objectReferenceValue = charAnimController;
+            pcSo.ApplyModifiedProperties();
 
             if (player.GetComponent<DieInputReader>() == null)
             {
@@ -198,6 +255,7 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             {
                 dieHUD = bannerObj.GetComponent<DieHUD>() ?? bannerObj.AddComponent<DieHUD>();
                 SerializedObject hudSo = new SerializedObject(dieHUD);
+                dieHUD.EnsureFaceBadge();
                 SerializedProperty ctrlProp = hudSo.FindProperty("_controller");
                 if (ctrlProp != null) ctrlProp.objectReferenceValue = icoController;
                 SerializedProperty panelProp = hudSo.FindProperty("_panelImage");
@@ -205,6 +263,13 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
                 SerializedProperty txtProp = hudSo.FindProperty("_statusText");
                 if (txtProp != null) txtProp.objectReferenceValue = bannerObj.GetComponentInChildren<Text>();
                 hudSo.ApplyModifiedProperties();
+            }
+
+            // Ensure Dnd numbers visual gameobject is disabled
+            Transform dndNumbers = icosahedron.transform.Find("DndFaceNumbers");
+            if (dndNumbers != null)
+            {
+                dndNumbers.gameObject.SetActive(false);
             }
 
             // GameMenuUI setup
@@ -266,6 +331,14 @@ namespace LuckyNumbers.PhysicsPrototype.Editor
             SerializedProperty gmMenuProp = gmSo.FindProperty("_menuUI");
             if (gmMenuProp != null) gmMenuProp.objectReferenceValue = menuUI;
             gmSo.ApplyModifiedProperties();
+
+            if (dieHUD != null)
+            {
+                SerializedObject hudSo = new SerializedObject(dieHUD);
+                SerializedProperty hudGmProp = hudSo.FindProperty("_gameManager");
+                if (hudGmProp != null) hudGmProp.objectReferenceValue = gameManager;
+                hudSo.ApplyModifiedProperties();
+            }
 
             GameObject scopeObj = GameObject.Find("GameLifetimeScope");
             if (scopeObj == null)

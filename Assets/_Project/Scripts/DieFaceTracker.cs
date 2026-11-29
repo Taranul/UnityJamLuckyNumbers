@@ -31,6 +31,12 @@ namespace LuckyNumbers.PhysicsPrototype
         private void Awake()
         {
             InitializeFaceData();
+            UpdateTopAndBottomFaces();
+        }
+
+        private void Update()
+        {
+            UpdateTopAndBottomFaces();
         }
 
         public void InitializeFaceData()
@@ -41,19 +47,19 @@ namespace LuckyNumbers.PhysicsPrototype
         }
 
         /// <summary>
-        /// Updates the current top/bottom face, tilt angle, and landing state.
+        /// Recalculates top/bottom faces and tilt angle based on current die orientation.
         /// </summary>
-        public void UpdateFaces(bool isGrounded, bool isActivelyRolling, float angularSpeed)
+        public float UpdateTopAndBottomFaces()
         {
             if (_canonicalFaceNormals == null || _canonicalFaceNormals.Length == 0)
             {
                 InitializeFaceData();
-                if (_canonicalFaceNormals == null || _canonicalFaceNormals.Length == 0) return;
+                if (_canonicalFaceNormals == null || _canonicalFaceNormals.Length == 0) return -1f;
             }
 
-            float maxBottomDot = -1f;
+            float maxBottomDot = -999f;
             int bestBottomIndex = 0;
-            float maxTopDot = -1f;
+            float maxTopDot = -999f;
             int bestTopIndex = 0;
 
             for (int i = 0; i < _canonicalFaceNormals.Length; i++)
@@ -81,6 +87,15 @@ namespace LuckyNumbers.PhysicsPrototype
             }
 
             CurrentTiltAngle = Mathf.Acos(Mathf.Clamp(maxBottomDot, -1f, 1f)) * Mathf.Rad2Deg;
+            return maxBottomDot;
+        }
+
+        /// <summary>
+        /// Updates the current top/bottom face, tilt angle, and landing state.
+        /// </summary>
+        public void UpdateFaces(bool isGrounded, bool isActivelyRolling, float angularSpeed)
+        {
+            float maxBottomDot = UpdateTopAndBottomFaces();
 
             bool nowFlat = isGrounded && !isActivelyRolling && CurrentTiltAngle < _flatAngleThreshold && angularSpeed < 0.25f;
 

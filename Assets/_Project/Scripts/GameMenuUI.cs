@@ -17,6 +17,7 @@ namespace LuckyNumbers.PhysicsPrototype
         public event Action PlayRequested;
         public event Action StartAgainRequested;
         public event Action PauseRequested;
+        public event Action MenuRequested;
 
         [Header("Soundtrack Manager")]
         [SerializeField] private SoundtrackManager _soundtrackManager;
@@ -32,6 +33,17 @@ namespace LuckyNumbers.PhysicsPrototype
         [Header("Countdown UI")]
         [SerializeField] private GameObject _countdownPanel;
         [SerializeField] private Text _countdownText;
+        [SerializeField] private Text _countdownTargetText;
+        [SerializeField] private Text _countdownSubText;
+
+        [Header("Game Over UI")]
+        [SerializeField] private GameObject _gameOverPanel;
+        [SerializeField] private Text _gameOverTitleText;
+        [SerializeField] private Text _gameOverSubtitleText;
+        [SerializeField] private Text _gameOverTargetBadgeText;
+        [SerializeField] private Text _gameOverRolledBadgeText;
+        [SerializeField] private Button _gameOverPlayAgainButton;
+        [SerializeField] private Button _gameOverMenuButton;
 
         [Header("In-Game HUD Pause Button")]
         [SerializeField] private Button _hudPauseButton;
@@ -103,6 +115,18 @@ namespace LuckyNumbers.PhysicsPrototype
                 _hudPauseButton.onClick.RemoveAllListeners();
                 _hudPauseButton.onClick.AddListener(OnHudPauseClicked);
             }
+
+            if (_gameOverPlayAgainButton != null)
+            {
+                _gameOverPlayAgainButton.onClick.RemoveAllListeners();
+                _gameOverPlayAgainButton.onClick.AddListener(OnGameOverPlayAgainClicked);
+            }
+
+            if (_gameOverMenuButton != null)
+            {
+                _gameOverMenuButton.onClick.RemoveAllListeners();
+                _gameOverMenuButton.onClick.AddListener(OnGameOverMenuClicked);
+            }
         }
 
         private void OnPlayClicked()
@@ -113,6 +137,18 @@ namespace LuckyNumbers.PhysicsPrototype
         private void OnStartAgainClicked()
         {
             StartAgainRequested?.Invoke();
+        }
+
+        private void OnGameOverPlayAgainClicked()
+        {
+            HideGameOver();
+            StartAgainRequested?.Invoke();
+        }
+
+        private void OnGameOverMenuClicked()
+        {
+            HideGameOver();
+            MenuRequested?.Invoke();
         }
 
         private void OnVolumeChanged(float value)
@@ -140,6 +176,8 @@ namespace LuckyNumbers.PhysicsPrototype
 
         public void ShowMenu(bool isResume)
         {
+            HideGameOver();
+
             if (_menuPanel != null)
             {
                 _menuPanel.SetActive(true);
@@ -175,8 +213,11 @@ namespace LuckyNumbers.PhysicsPrototype
             }
         }
 
-        public void ShowCountdown(string countText)
+        public void ShowCountdown(string countText, int targetNumber = 0)
         {
+            HideGameOver();
+            HideMenu();
+
             if (_countdownPanel != null)
             {
                 _countdownPanel.SetActive(true);
@@ -186,6 +227,21 @@ namespace LuckyNumbers.PhysicsPrototype
             {
                 _countdownText.text = countText;
             }
+
+            if (_countdownTargetText != null && targetNumber > 0)
+            {
+                _countdownTargetText.text = $"TARGET: {targetNumber}";
+            }
+
+            if (_countdownSubText != null && targetNumber > 0)
+            {
+                _countdownSubText.text = $"Roll the die and make it stop on {targetNumber}!";
+            }
+
+            if (_hudPauseButton != null)
+            {
+                _hudPauseButton.gameObject.SetActive(false);
+            }
         }
 
         public void HideCountdown()
@@ -193,6 +249,60 @@ namespace LuckyNumbers.PhysicsPrototype
             if (_countdownPanel != null)
             {
                 _countdownPanel.SetActive(false);
+            }
+
+            if (_hudPauseButton != null)
+            {
+                _hudPauseButton.gameObject.SetActive(true);
+            }
+        }
+
+        public void ShowGameOver(bool won, int rolledNumber, int targetNumber)
+        {
+            HideMenu();
+            HideCountdown();
+
+            if (_gameOverPanel != null)
+            {
+                _gameOverPanel.SetActive(true);
+            }
+
+            if (_gameOverTitleText != null)
+            {
+                _gameOverTitleText.text = won ? "★ YOU WON! ★" : "GAME OVER";
+                _gameOverTitleText.color = won ? new Color(0.28f, 0.95f, 0.45f) : new Color(0.96f, 0.28f, 0.28f);
+            }
+
+            if (_gameOverSubtitleText != null)
+            {
+                _gameOverSubtitleText.text = won
+                    ? $"Lucky Roll! You hit target {targetNumber}!"
+                    : $"The die stopped on {rolledNumber}, but target was {targetNumber}.";
+                _gameOverSubtitleText.color = won ? new Color(1.0f, 0.90f, 0.35f) : new Color(0.78f, 0.84f, 0.92f);
+            }
+
+            if (_gameOverTargetBadgeText != null)
+            {
+                _gameOverTargetBadgeText.text = $"TARGET\n<b>{targetNumber}</b>";
+            }
+
+            if (_gameOverRolledBadgeText != null)
+            {
+                _gameOverRolledBadgeText.text = $"ROLLED\n<b>{rolledNumber}</b>";
+                _gameOverRolledBadgeText.color = won ? new Color(0.35f, 1.0f, 0.55f) : new Color(1.0f, 0.42f, 0.42f);
+            }
+
+            if (_hudPauseButton != null)
+            {
+                _hudPauseButton.gameObject.SetActive(false);
+            }
+        }
+
+        public void HideGameOver()
+        {
+            if (_gameOverPanel != null)
+            {
+                _gameOverPanel.SetActive(false);
             }
         }
 
@@ -304,17 +414,123 @@ namespace LuckyNumbers.PhysicsPrototype
             cdRt.anchorMin = new Vector2(0.5f, 0.5f);
             cdRt.anchorMax = new Vector2(0.5f, 0.5f);
             cdRt.pivot = new Vector2(0.5f, 0.5f);
-            cdRt.sizeDelta = new Vector2(300f, 300f);
+            cdRt.sizeDelta = new Vector2(560f, 360f);
             cdRt.anchoredPosition = Vector2.zero;
 
-            GameObject cdTxtObj = CreateTextElement(cdObj.transform, "CountdownText", "3", 120, FontStyle.Bold,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+            Image cdBg = cdObj.GetComponent<Image>() ?? cdObj.AddComponent<Image>();
+            cdBg.color = new Color(0.05f, 0.08f, 0.16f, 0.94f);
+
+            CreateTextElement(cdObj.transform, "MissionTitle", "YOUR LUCKY TARGET NUMBER", 20, FontStyle.Bold,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(500f, 32f),
+                new Color(0.55f, 0.78f, 1.0f), defaultFont);
+
+            GameObject targetTxtObj = CreateTextElement(cdObj.transform, "TargetNumberText", "TARGET: 20", 44, FontStyle.Bold,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(500f, 55f),
+                new Color(1f, 0.86f, 0.2f), defaultFont);
+            _countdownTargetText = targetTxtObj.GetComponent<Text>();
+
+            GameObject subTxtObj = CreateTextElement(cdObj.transform, "InstructionText", "Roll the die and make it stop on this number to win!", 17, FontStyle.Normal,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(500f, 30f),
+                new Color(0.80f, 0.86f, 0.94f), defaultFont);
+            _countdownSubText = subTxtObj.GetComponent<Text>();
+
+            GameObject cdTxtObj = CreateTextElement(cdObj.transform, "CountdownText", "3", 88, FontStyle.Bold,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 85f), new Vector2(250f, 100f),
                 new Color(1f, 0.88f, 0.2f), defaultFont);
             _countdownText = cdTxtObj.GetComponent<Text>();
             _countdownPanel = cdObj;
             _countdownPanel.SetActive(false);
 
-            // 3. HUD Pause Button (top right)
+            // 3. Game Over Panel
+            GameObject goObj = CreateUIObject("GameOverPanel", rootTransform);
+            RectTransform goRt = goObj.GetComponent<RectTransform>();
+            goRt.anchorMin = Vector2.zero;
+            goRt.anchorMax = Vector2.one;
+            goRt.sizeDelta = Vector2.zero;
+            goRt.anchoredPosition = Vector2.zero;
+
+            Image goBg = goObj.GetComponent<Image>() ?? goObj.AddComponent<Image>();
+            goBg.color = new Color(0.04f, 0.06f, 0.12f, 0.85f);
+            goBg.raycastTarget = true;
+            _gameOverPanel = goObj;
+
+            GameObject goCard = CreateUIObject("GameOverCard", goObj.transform);
+            RectTransform goCardRt = goCard.GetComponent<RectTransform>();
+            goCardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            goCardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            goCardRt.pivot = new Vector2(0.5f, 0.5f);
+            goCardRt.sizeDelta = new Vector2(600f, 480f);
+            goCardRt.anchoredPosition = Vector2.zero;
+
+            Image goCardBg = goCard.GetComponent<Image>() ?? goCard.AddComponent<Image>();
+            goCardBg.color = new Color(0.08f, 0.11f, 0.20f, 0.96f);
+
+            GameObject goTitleObj = CreateTextElement(goCard.transform, "TitleText", "★ YOU WON! ★", 48, FontStyle.Bold,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -55f), new Vector2(540f, 60f),
+                new Color(0.28f, 0.95f, 0.45f), defaultFont);
+            _gameOverTitleText = goTitleObj.GetComponent<Text>();
+
+            GameObject goSubObj = CreateTextElement(goCard.transform, "SubtitleText", "Awesome roll! You hit the target number!", 18, FontStyle.Normal,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -115f), new Vector2(540f, 35f),
+                new Color(0.85f, 0.90f, 0.98f), defaultFont);
+            _gameOverSubtitleText = goSubObj.GetComponent<Text>();
+
+            // Comparison Badges Container
+            GameObject badgesObj = CreateUIObject("BadgesContainer", goCard.transform);
+            RectTransform badgesRt = badgesObj.GetComponent<RectTransform>();
+            badgesRt.anchorMin = new Vector2(0.5f, 1f);
+            badgesRt.anchorMax = new Vector2(0.5f, 1f);
+            badgesRt.pivot = new Vector2(0.5f, 0.5f);
+            badgesRt.sizeDelta = new Vector2(460f, 95f);
+            badgesRt.anchoredPosition = new Vector2(0f, -195f);
+
+            // Left Badge: Target
+            GameObject targetBadgeObj = CreateUIObject("TargetBadge", badgesObj.transform);
+            RectTransform targetBadgeRt = targetBadgeObj.GetComponent<RectTransform>();
+            targetBadgeRt.anchorMin = new Vector2(0f, 0.5f);
+            targetBadgeRt.anchorMax = new Vector2(0f, 0.5f);
+            targetBadgeRt.pivot = new Vector2(0f, 0.5f);
+            targetBadgeRt.sizeDelta = new Vector2(215f, 90f);
+            targetBadgeRt.anchoredPosition = Vector2.zero;
+            Image targetBadgeBg = targetBadgeObj.GetComponent<Image>() ?? targetBadgeObj.AddComponent<Image>();
+            targetBadgeBg.color = new Color(0.12f, 0.16f, 0.28f, 0.9f);
+
+            GameObject targetBadgeTxtObj = CreateTextElement(targetBadgeObj.transform, "Text", "TARGET\n<b>20</b>", 22, FontStyle.Normal,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                new Color(1f, 0.85f, 0.2f), defaultFont);
+            _gameOverTargetBadgeText = targetBadgeTxtObj.GetComponent<Text>();
+
+            // Right Badge: Rolled
+            GameObject rolledBadgeObj = CreateUIObject("RolledBadge", badgesObj.transform);
+            RectTransform rolledBadgeRt = rolledBadgeObj.GetComponent<RectTransform>();
+            rolledBadgeRt.anchorMin = new Vector2(1f, 0.5f);
+            rolledBadgeRt.anchorMax = new Vector2(1f, 0.5f);
+            rolledBadgeRt.pivot = new Vector2(1f, 0.5f);
+            rolledBadgeRt.sizeDelta = new Vector2(215f, 90f);
+            rolledBadgeRt.anchoredPosition = Vector2.zero;
+            Image rolledBadgeBg = rolledBadgeObj.GetComponent<Image>() ?? rolledBadgeObj.AddComponent<Image>();
+            rolledBadgeBg.color = new Color(0.12f, 0.16f, 0.28f, 0.9f);
+
+            GameObject rolledBadgeTxtObj = CreateTextElement(rolledBadgeObj.transform, "Text", "ROLLED\n<b>20</b>", 22, FontStyle.Normal,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                new Color(0.35f, 1.0f, 0.55f), defaultFont);
+            _gameOverRolledBadgeText = rolledBadgeTxtObj.GetComponent<Text>();
+
+            // Play Again Button
+            GameObject goPlayAgainBtnObj = CreateButtonElement(goCard.transform, "PlayAgainButton", "PLAY AGAIN", 24,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(340f, 54f),
+                new Color(0.18f, 0.60f, 0.35f, 1f), defaultFont, out Text _);
+            _gameOverPlayAgainButton = goPlayAgainBtnObj.GetComponent<Button>();
+
+            // Main Menu Button
+            GameObject goMenuBtnObj = CreateButtonElement(goCard.transform, "MainMenuButton", "MAIN MENU", 20,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 45f), new Vector2(340f, 46f),
+                new Color(0.24f, 0.32f, 0.48f, 1f), defaultFont, out Text _);
+            _gameOverMenuButton = goMenuBtnObj.GetComponent<Button>();
+
+            _gameOverPanel.SetActive(false);
+
+            // 4. HUD Pause Button (top right)
             GameObject pauseBtnObj = CreateUIObject("HudPauseButton", rootTransform);
             RectTransform pauseRt = pauseBtnObj.GetComponent<RectTransform>();
             pauseRt.anchorMin = new Vector2(1f, 1f);

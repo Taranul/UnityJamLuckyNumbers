@@ -29,6 +29,7 @@ namespace LuckyNumbers.PhysicsPrototype
                 if (_icosahedronController.RollMotor != null) builder.RegisterComponent(_icosahedronController.RollMotor);
                 if (_icosahedronController.FaceTracker != null) builder.RegisterComponent(_icosahedronController.FaceTracker);
                 if (_icosahedronController.GroundDetector != null) builder.RegisterComponent(_icosahedronController.GroundDetector);
+                if (_icosahedronController.FaceHighlighter != null) builder.RegisterComponent(_icosahedronController.FaceHighlighter);
             }
             else
             {
@@ -36,6 +37,7 @@ namespace LuckyNumbers.PhysicsPrototype
                 builder.RegisterComponentInHierarchy<DieRollMotor>();
                 builder.RegisterComponentInHierarchy<DieFaceTracker>();
                 builder.RegisterComponentInHierarchy<DieGroundDetector>();
+                builder.RegisterComponentInHierarchy<DieFaceHighlighter>();
             }
 
             if (_playerController != null)

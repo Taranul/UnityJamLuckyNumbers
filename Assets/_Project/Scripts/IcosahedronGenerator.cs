@@ -24,7 +24,7 @@ namespace LuckyNumbers.PhysicsPrototype
         [SerializeField] private float sphericalColliderRadius = 6.424f;
 
         [Header("DnD Visual Features")]
-        [SerializeField] private bool showDndNumbers = true;
+        [SerializeField] private bool showDndNumbers = false;
         [SerializeField] private bool showEdgeFrames = true;
 
         [Header("Layers")]
@@ -40,7 +40,11 @@ namespace LuckyNumbers.PhysicsPrototype
             // Build geometry if not already populated or if DnD features are missing
             Transform interiorParent = transform.Find("InteriorColliders");
             Transform dndNumbers = transform.Find("DndFaceNumbers");
-            if (interiorParent == null || interiorParent.childCount == 0 || dndNumbers == null)
+            if (dndNumbers != null && !showDndNumbers)
+            {
+                dndNumbers.gameObject.SetActive(false);
+            }
+            if (interiorParent == null || interiorParent.childCount == 0 || (showDndNumbers && dndNumbers == null))
             {
                 BuildIcosahedron();
             }
@@ -111,6 +115,12 @@ namespace LuckyNumbers.PhysicsPrototype
                     DestroyImmediate(child);
                 }
             }
+        }
+
+        public static void GetCanonicalAlignedGeometry(out Vector3[] unitVertices, out int[][] faces)
+        {
+            GetIcosahedronGeometry(out unitVertices, out faces);
+            AlignBottomFace(unitVertices, faces);
         }
 
         private static void GetIcosahedronGeometry(out Vector3[] unitVertices, out int[][] faces)

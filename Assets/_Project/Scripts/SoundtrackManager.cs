@@ -12,6 +12,7 @@ namespace LuckyNumbers.PhysicsPrototype
         private const string VolumePrefKey = "LuckyNumbers_SoundVolume";
 
         [SerializeField] private AudioClip _soundtrackClip;
+        [SerializeField] private float _startTimeSeconds = 16.0f;
         [Range(0f, 1f)]
         [SerializeField] private float _defaultVolume = 0.8f;
 
@@ -56,6 +57,10 @@ namespace LuckyNumbers.PhysicsPrototype
                 _audioSource.UnPause();
                 if (!_audioSource.isPlaying)
                 {
+                    if (_audioSource.time < _startTimeSeconds || _audioSource.time >= _audioSource.clip.length)
+                    {
+                        _audioSource.time = Mathf.Clamp(_startTimeSeconds, 0f, Mathf.Max(0f, _audioSource.clip.length - 0.1f));
+                    }
                     _audioSource.Play();
                 }
             }
@@ -82,7 +87,10 @@ namespace LuckyNumbers.PhysicsPrototype
             if (_audioSource != null)
             {
                 _audioSource.Stop();
-                _audioSource.time = 0f;
+                if (_audioSource.clip != null)
+                {
+                    _audioSource.time = Mathf.Clamp(_startTimeSeconds, 0f, Mathf.Max(0f, _audioSource.clip.length - 0.1f));
+                }
                 _audioSource.Play();
             }
         }

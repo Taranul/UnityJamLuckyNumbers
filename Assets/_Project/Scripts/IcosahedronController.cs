@@ -19,6 +19,7 @@ namespace LuckyNumbers.PhysicsPrototype
         [SerializeField] private DieRollMotor _rollMotor;
         [SerializeField] private DieFaceTracker _faceTracker;
         [SerializeField] private DieGroundDetector _groundDetector;
+        [SerializeField] private DieFaceHighlighter _faceHighlighter;
 
         [Header("Parabolic Toss Key Binding")]
         [SerializeField] private bool _enableKeyToss = true;
@@ -53,7 +54,11 @@ namespace LuckyNumbers.PhysicsPrototype
         public float CurrentTiltAngle => _faceTracker != null ? _faceTracker.CurrentTiltAngle : 0f;
         public bool IsRestingFlat => _faceTracker != null && _faceTracker.IsRestingFlat;
         public bool IsGroundedOnTable => _groundDetector != null && _groundDetector.IsGrounded;
+        public bool IsActivelyRolling => _rollMotor != null && _rollMotor.IsActivelyRolling;
+        public bool IsRolling => !IsRestingFlat || IsActivelyRolling || (CurrentRollSpeed > 0.15f) || (CurrentTravelVelocity.sqrMagnitude > 0.08f);
         public bool TossBlocked { get; set; }
+        public DieFaceHighlighter FaceHighlighter => _faceHighlighter;
+        public int CurrentOppositeFaceNumber => _faceHighlighter != null ? _faceHighlighter.CurrentOppositeFaceNumber : CurrentTopFaceNumber;
 
         /// <summary>
         /// Fired when the die settles flat onto a new face.
@@ -96,6 +101,7 @@ namespace LuckyNumbers.PhysicsPrototype
             if (_faceTracker == null) _faceTracker = GetComponent<DieFaceTracker>() ?? gameObject.AddComponent<DieFaceTracker>();
             if (_groundDetector == null) _groundDetector = GetComponent<DieGroundDetector>() ?? gameObject.AddComponent<DieGroundDetector>();
             if (_rollMotor == null) _rollMotor = GetComponent<DieRollMotor>() ?? gameObject.AddComponent<DieRollMotor>();
+            if (_faceHighlighter == null) _faceHighlighter = GetComponent<DieFaceHighlighter>() ?? gameObject.AddComponent<DieFaceHighlighter>();
         }
 
         private void Update()

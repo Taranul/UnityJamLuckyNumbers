@@ -11,12 +11,13 @@ namespace LuckyNumbers.PhysicsPrototype
         MainMenu,
         Countdown,
         Playing,
-        Paused
+        Paused,
+        GameOver
     }
 
     /// <summary>
-    /// Central game manager orchestrating game states, pause flow,
-    /// 3-to-1 countdown with frozen time, soundtrack playback, and from-scratch restarts.
+    /// Central game manager orchestrating game states, pause flow, random target number selection,
+    /// 3-to-1 countdown with frozen time, win/loss evaluation when the die stops, soundtrack playback, and from-scratch restarts.
     /// </summary>
     public class GameManager : MonoBehaviour
     {
@@ -28,12 +29,16 @@ namespace LuckyNumbers.PhysicsPrototype
         [SerializeField] private GameMenuUI _menuUI;
 
         public GameState CurrentState { get; private set; } = GameState.MainMenu;
+        public int TargetNumber { get; private set; } = 20;
+        public int RolledNumber { get; private set; } = 20;
 
         private Vector3 _dieSpawnPosition;
         private Quaternion _dieSpawnRotation;
         private Vector3 _playerSpawnPosition;
         private Quaternion _playerSpawnRotation;
         private Coroutine _countdownCoroutine;
+        private bool _hasStartedRollingThisRound;
+        private float _rollSettleTimer;
 
         [Inject]
         public void Construct(
@@ -76,6 +81,12 @@ namespace LuckyNumbers.PhysicsPrototype
         private void Update()
         {
             HandlePauseInput();
+            MonitorGameplayRoll();
+        }
+
+        public void GenerateNewTarget()
+        {
+            TargetNumber = UnityEngine.Random.Range(1, 21);
         }
 
         private void FindSceneReferences()
@@ -101,6 +112,8 @@ namespace LuckyNumbers.PhysicsPrototype
                 _menuUI.StartAgainRequested += StartAgainPressed;
                 _menuUI.PauseRequested -= PauseGame;
                 _menuUI.PauseRequested += PauseGame;
+                _menuUI.MenuRequested -= ReturnToMainMenu;
+                _menuUI.MenuRequested += ReturnToMainMenu;
             }
         }
 
@@ -111,6 +124,7 @@ namespace LuckyNumbers.PhysicsPrototype
                 _menuUI.PlayRequested -= PlayPressed;
                 _menuUI.StartAgainRequested -= StartAgainPressed;
                 _menuUI.PauseRequested -= PauseGame;
+                _menuUI.MenuRequested -= ReturnToMainMenu;
             }
         }
 
@@ -129,9 +143,18 @@ namespace LuckyNumbers.PhysicsPrototype
             }
         }
 
+        public void ReturnToMainMenu()
+        {
+            ResetGameFromScratch();
+            InitializeAtMenu();
+        }
+
         private void InitializeAtMenu()
         {
             CurrentState = GameState.MainMenu;
+            _hasStartedRollingThisRound = false;
+            _rollSettleTimer = 0f;
+            GenerateNewTarget();
             FreezeGameplay();
 
             if (_soundtrack != null)
@@ -141,6 +164,7 @@ namespace LuckyNumbers.PhysicsPrototype
 
             if (_menuUI != null)
             {
+                _menuUI.HideGameOver();
                 _menuUI.ShowMenu(isResume: false);
             }
         }
@@ -165,7 +189,12 @@ namespace LuckyNumbers.PhysicsPrototype
 
         public void PlayPressed()
         {
-            if (CurrentState == GameState.MainMenu || CurrentState == GameState.Paused)
+            if (CurrentState == GameState.MainMenu)
+            {
+                GenerateNewTarget();
+                StartCountdownSequence();
+            }
+            else if (CurrentState == GameState.Paused)
             {
                 StartCountdownSequence();
             }
@@ -174,6 +203,7 @@ namespace LuckyNumbers.PhysicsPrototype
         public void StartAgainPressed()
         {
             ResetGameFromScratch();
+            GenerateNewTarget();
             StartCountdownSequence();
         }
 
@@ -219,6 +249,7 @@ namespace LuckyNumbers.PhysicsPrototype
             if (_menuUI != null)
             {
                 _menuUI.HideMenu();
+                _menuUI.HideGameOver();
             }
 
             _countdownCoroutine = StartCoroutine(CountdownRoutine());
@@ -231,7 +262,7 @@ namespace LuckyNumbers.PhysicsPrototype
             {
                 if (_menuUI != null)
                 {
-                    _menuUI.ShowCountdown(count.ToString());
+                    _menuUI.ShowCountdown(count.ToString(), TargetNumber);
                 }
 
                 yield return new WaitForSecondsRealtime(1.0f);
@@ -250,11 +281,63 @@ namespace LuckyNumbers.PhysicsPrototype
         private void BeginActiveGameplay()
         {
             CurrentState = GameState.Playing;
+            _hasStartedRollingThisRound = false;
+            _rollSettleTimer = 0f;
             UnfreezeGameplay();
 
             if (_soundtrack != null)
             {
                 _soundtrack.PlaySoundtrack();
+            }
+        }
+
+        private void MonitorGameplayRoll()
+        {
+            if (CurrentState != GameState.Playing || _die == null) return;
+
+            bool isRolling = _die.IsRolling;
+
+            if (!_hasStartedRollingThisRound)
+            {
+                if (isRolling)
+                {
+                    _hasStartedRollingThisRound = true;
+                    _rollSettleTimer = 0f;
+                }
+            }
+            else
+            {
+                if (isRolling)
+                {
+                    _rollSettleTimer = 0f;
+                }
+                else
+                {
+                    _rollSettleTimer += Time.deltaTime;
+                    if (_rollSettleTimer >= 0.6f)
+                    {
+                        OnDieStopped();
+                    }
+                }
+            }
+        }
+
+        private void OnDieStopped()
+        {
+            RolledNumber = _die.CurrentTopFaceNumber;
+            bool hasWon = (RolledNumber == TargetNumber);
+
+            CurrentState = GameState.GameOver;
+            FreezeGameplay();
+
+            if (_soundtrack != null)
+            {
+                _soundtrack.PauseSoundtrack();
+            }
+
+            if (_menuUI != null)
+            {
+                _menuUI.ShowGameOver(hasWon, RolledNumber, TargetNumber);
             }
         }
 
@@ -300,6 +383,14 @@ namespace LuckyNumbers.PhysicsPrototype
 
         private void ResetGameFromScratch()
         {
+            _hasStartedRollingThisRound = false;
+            _rollSettleTimer = 0f;
+
+            if (_menuUI != null)
+            {
+                _menuUI.HideGameOver();
+            }
+
             if (_die != null)
             {
                 _die.ResetToSpawn(_dieSpawnPosition, _dieSpawnRotation);
